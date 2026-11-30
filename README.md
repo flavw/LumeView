@@ -1,6 +1,8 @@
 # LumeView
 
-A minimalist image viewer and basic image editor written in Rust, inspired by IrfanView. Browse folders quickly, crop wallpapers, make simple edits, read CBZ comics and inspect AI generation metadata. Supports JPEG, PNG, WebP, AVIF, GIF and more.
+A minimalist image viewer and basic editor written in Rust, inspired by IrfanView. Browse folders quickly, crop wallpapers, make simple edits and read CBZ comics.
+
+**Opens** JPEG, PNG, WebP, JPEG XL (JXL), AVIF, GIF, SVG and more. **Saves** JPEG, PNG, WebP and JPEG XL (JXL).
 
 ![LumeView with its default interface](docs/screenshot.jpg)
 
@@ -22,66 +24,12 @@ See the [manual installation instructions](docs/manual-installation.md).
 - Basic editing in Paint dialog: brush, fill, clone stamp, spot healing, Remove, shapes, arrows and floating text, with undo/redo.
 - Image effects and adjustments, including black and white, sepia, brightness, contrast and saturation.
 - Batch resizing, conversion and renaming; horizontal or vertical panorama creation.
-- AI generation metadata inspection and preservation in WebP EXIF, clipboard images and JPEG/PNG/WebP export.
+- View AI generation metadata and preserve it when saving or converting supported formats.
 - Customizable shortcuts, dark/light/neon themes, and English, Portuguese, Spanish, French, German and Japanese interfaces.
 
 ![LumeView Paint dialog](docs/screenshot-paint.jpg)
 
-The floppy-disk button beside AI metadata copies the current image to WebP at 80% quality with its generation text in EXIF UserComment. Batch conversion also offers an optional **Preserve AI parameters (EXIF)** checkbox for WebP and JPEG XL and uses the selected batch quality (80% by default). Large prompts and workflows are kept as Unicode text; automatic workflow import by other apps depends on their metadata support. **Save image** also offers **Preserve metadata** for compatible EXIF fields and AI prompts, including PNG text fields when saving as PNG.
-
-**Save image** remembers the last file format and quality preset independently of export preferences. PNG hides the quality selector and keeps the last preset for other formats.
-
-## Quick controls
-
-| Key | Action |
-| --- | --- |
-| Left / Right | Previous / next image |
-| Ctrl+O | Open an image |
-| Enter / F / left double-click | Toggle fullscreen; Enter applies an active crop |
-| 1–7 | Choose a zoom mode; retained while navigating |
-| Ctrl or Alt + mouse wheel | Zoom |
-| I | Image information and AI metadata |
-| P | Preferences |
-| C | Toggle centered / top-left zoom alignment |
-| F2 | Rename |
-| R | Rotate the view 90° clockwise |
-| L | Rotate the view 90° counterclockwise |
-| F5 | Reload image and folder |
-| Ctrl+S | Save dialog |
-| Ctrl+P | Windows Print Pictures |
-| Q / W / E / X | Export PNG / WebP / JPEG / JPEG XL |
-| Page Down / Page Up | Scroll half the visible height down / up; press again at the boundary to change image |
-| Enter / Ctrl+Y | Apply the crop |
-| Delete / Shift+Delete | Recycle / permanently delete, with confirmation |
-| F1 | All shortcuts |
-| F12 | Show / hide Paint dialog |
-
-### Paint dialog controls
-
-Tool shortcuts take priority over viewer shortcuts while Paint dialog is active. Typing in text fields keeps normal text input.
-
-| Key | Tool or action |
-| --- | --- |
-| B | Brush |
-| H | Hand |
-| M / V | Select and move |
-| C | Crop, with preset or custom aspect ratio and a swap button |
-| I | Eyedropper; click its HEX code to copy it |
-| J | Last-used spot healing / Remove tool |
-| Shift+J | Cycle spot healing / Remove |
-| S | Clone stamp; Alt+click sets the source |
-| G | Paint bucket |
-| T | Floating text |
-| U / Shift+U | Last-used shape / cycle rectangle, ellipse, line and arrow |
-| Alt+right-drag | Adjust brush, clone stamp, spot healing or Remove size; vertical dragging changes hardness for Brush only |
-| Ctrl+Z / Ctrl+J | Undo / redo |
-| Ctrl+Enter / Esc | Apply / cancel floating text |
-
-Free cropping starts with the entire image selected. Hold Alt while dragging a crop edge or corner to resize around its center. The About dialog includes a link to the GitHub project.
-
-Hold Shift for horizontal/vertical brush strokes, 45° steps with line/arrow tools, and square/circular shapes. Mouse-wheel image navigation is disabled while Paint dialog is active.
-
-Without modifiers, the mouse wheel navigates images or scrolls vertically in the width-fit reading mode. The default zoom fits large images to the window without enlarging small ones. Selected zoom modes persist between images; width-fit pages start at the top. Left-click and drag creates a freeform selection in zoom modes 2 and 3 outside fullscreen. Automatic restart at the end of a folder is enabled by default; disabling it shows a restart dialog.
+See **Help → Shortcuts** for the keyboard shortcuts.
 
 ## Build from source
 
