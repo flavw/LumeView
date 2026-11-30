@@ -6,6 +6,15 @@ Do not select the option stating that no silent switches are required.
 Architecture: x64. Application languages: English, Portuguese, Spanish, French, German, Japanese.
 Interactive installer language: `--lang=en`, `--lang=pt`, `--lang=es`, `--lang=fr`, `--lang=de`, `--lang=ja` (English by default).
 
+## Build the Windows EXE installer
+
+Place the ImageMagick and jpegtran distributions under `tools/`. From the repository root, run the following commands to build `LumeView-Setup.exe`.
+
+```powershell
+cargo build --release --bin lumeview
+powershell -File installer/build.ps1
+```
+
 ## Exit codes
 
 - 0: installation succeeded (also successful updates of an existing installation).

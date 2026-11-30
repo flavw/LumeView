@@ -27,8 +27,6 @@ See the [manual installation instructions](docs/manual-installation.md).
 - View AI generation metadata and preserve it when saving or converting supported formats.
 - Customizable shortcuts, dark/light/neon themes, and English, Portuguese, Spanish, French, German and Japanese interfaces.
 
-![LumeView Paint dialog](docs/screenshot-paint.jpg)
-
 See **Help → Shortcuts** for the keyboard shortcuts.
 
 ## Build from source
@@ -47,10 +45,6 @@ JPEG/PNG/WebP viewing uses native libraries. Additional formats such as AVIF and
 cargo test --bin lumeview
 cargo clippy --bin lumeview -- -D warnings
 ```
-
-## Build the Windows EXE installer
-
-After building the release executable, run `powershell -File installer/build.ps1`. Place the ImageMagick and jpegtran distributions under `tools/` first. The script creates `LumeView-Setup.exe`; `/S` enables silent installation. See [installer exit codes](installer/STORE-INSTALLER.md).
 
 ## License and AI assistance
 
