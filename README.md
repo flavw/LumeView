@@ -8,13 +8,22 @@ A minimalist image viewer and basic editor written in Rust, inspired by IrfanVie
 
 ## Download
 
-LumeView is available for **64-bit Windows**. Choose one of these installation options:
+### Windows (64-bit)
 
-- **Microsoft Store:** [Install LumeView from the Microsoft Store](https://apps.microsoft.com/detail/9n0wr4v1nxkf).
-- **EXE installer:** Open the [latest GitHub release](https://github.com/flavw/LumeView/releases/latest), download **LumeView-Setup.exe**, and run it. The installer creates a Start menu shortcut and registers LumeView in **Open with**; your default apps are not changed.
-- **Manual ZIP:** Open the [latest GitHub release](https://github.com/flavw/LumeView/releases/latest), download the **Windows x64 ZIP**, extract it, and run **LumeView/lumeview.exe**. Keep the `tools` folder beside the executable. No automatic installer or registry changes are performed; file associations are configured manually.
+- **Microsoft Store:** [Download LumeView](https://apps.microsoft.com/)
+- **EXE Installer:** [Download LumeView-Setup.exe](https://github.com/flavw/LumeView/releases/latest)
+- **Manual ZIP:** Download the Windows x64 ZIP package, extract it, and run `LumeView/lumeview.exe`.
+  - Keep the `tools` folder alongside the executable.
+  - No installation or registry changes are required.
+  - File associations must be configured manually.
 
-See the [manual installation instructions](docs/manual-installation.md).
+### Arch Linux (64-bit)
+
+- **Linux Version by darklenre:** [Download from GitHub Releases](https://github.com/darklenre/LumeView/releases)
+
+### Manual Installation
+
+For additional details, see the [Manual Installation Guide](docs/manual-installation.md).
 
 ## Features
 
