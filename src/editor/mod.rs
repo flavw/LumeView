@@ -35,8 +35,10 @@ pub struct Editor {
     pub tool: Tool,
     shape_tool: Option<Tool>,
     retouch_tool: Option<Tool>,
+    tone_tool: Option<Tool>,
     pub diameter: f32,
     pub hardness: f32,
+    pub exposure: f32,
     pub color: [u8; 3],
     pub fill_color: [u8; 3],
     pub tolerance: u8,
@@ -55,7 +57,14 @@ pub struct Editor {
 }
 impl Editor {
     pub fn new() -> Self {
-        Self { diameter: 32.0, hardness: 0.8, color: [255, 0, 0], fill_color: [255; 3], ..Self::default() }
+        Self {
+            diameter: 32.0,
+            hardness: 0.8,
+            exposure: 0.3,
+            color: [255, 0, 0],
+            fill_color: [255; 3],
+            ..Self::default()
+        }
     }
     pub fn pending(&self) -> bool {
         self.floating.is_some() || self.text.is_some()
@@ -67,6 +76,9 @@ impl Editor {
         }
         if matches!(tool, Tool::Heal | Tool::Remove) {
             self.retouch_tool = Some(tool);
+        }
+        if matches!(tool, Tool::Dodge | Tool::Burn) {
+            self.tone_tool = Some(tool);
         }
         if tool == Tool::Text {
             self.text_requested = true;
@@ -86,6 +98,18 @@ impl Editor {
                     Tool::Remove
                 } else {
                     Tool::Heal
+                }
+            } else {
+                current
+            });
+        }
+        if key == egui::Key::O {
+            let current = self.tone_tool.unwrap_or(Tool::Dodge);
+            return Some(if modifiers.shift {
+                if current == Tool::Dodge {
+                    Tool::Burn
+                } else {
+                    Tool::Dodge
                 }
             } else {
                 current

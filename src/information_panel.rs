@@ -1,6 +1,7 @@
-//! Image details with full-width, selectable fields for long metadata.
+//! Image details with grouped cards, optional section tabs, and collapsible raw AI metadata.
 use crate::{i18n::t, icons};
 use eframe::egui;
+use std::path::PathBuf;
 
 fn value_field(ui: &mut egui::Ui, value: &str) -> egui::text_edit::TextEditOutput {
     let mut read_only = value;
@@ -13,8 +14,18 @@ fn value_field(ui: &mut egui::Ui, value: &str) -> egui::text_edit::TextEditOutpu
 }
 
 pub enum Action {
-    Copy(String),
+    Copy { text: String, notice: &'static str },
+    OpenFolder(PathBuf),
     SaveAiWebp,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum Tab {
+    #[default]
+    All,
+    Image,
+    Ai,
+    Exif,
 }
 
 pub fn display_value<'a>(key: &str, value: &'a str) -> std::borrow::Cow<'a, str> {
@@ -24,30 +35,114 @@ pub fn display_value<'a>(key: &str, value: &'a str) -> std::borrow::Cow<'a, str>
     value.into()
 }
 
+fn is_ai_key(key: &str) -> bool {
+    key.starts_with("AI generation")
+}
+
+fn is_exif_or_extra_key(key: &str) -> bool {
+    key.starts_with("EXIF · ") || key.starts_with("PNG · ")
+}
+
+fn is_ai_summary_key(key: &str) -> bool {
+    matches!(
+        key,
+        "AI generation · positive"
+            | "AI generation · negative"
+            | "AI generation · model"
+            | "AI generation · loras"
+            | "AI generation · params"
+    )
+}
+
 pub fn show(ui: &mut egui::Ui, rows: &[(String, String)], busy: bool) -> Option<Action> {
     let mut action = None;
-    for (key, value) in rows {
-        let copyable = key.starts_with("AI generation") || key == "EXIF · UserComment";
-        if copyable || value.contains('\n') || value.len() > 160 {
-            ui.separator();
+
+    let basic: Vec<&(String, String)> =
+        rows.iter().filter(|(k, _)| !is_ai_key(k) && !is_exif_or_extra_key(k)).collect();
+    let ai_rows: Vec<&(String, String)> = rows.iter().filter(|(k, _)| is_ai_key(k)).collect();
+    let exif_rows: Vec<&(String, String)> = rows.iter().filter(|(k, _)| is_exif_or_extra_key(k)).collect();
+
+    let has_ai = !ai_rows.is_empty();
+    let has_exif = !exif_rows.is_empty();
+
+    let tab_id = ui.id().with("information_panel_tab");
+    let mut active_tab = ui.data_mut(|d| d.get_temp::<Tab>(tab_id).unwrap_or_default());
+    if (active_tab == Tab::Ai && !has_ai) || (active_tab == Tab::Exif && !has_exif) {
+        active_tab = Tab::All;
+    }
+
+    if has_ai || has_exif {
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut active_tab, Tab::All, t("All"));
+            ui.selectable_value(&mut active_tab, Tab::Image, t("Image"));
+            if has_ai {
+                ui.selectable_value(&mut active_tab, Tab::Ai, t("AI generation"));
+            }
+            if has_exif {
+                ui.selectable_value(&mut active_tab, Tab::Exif, format!("{} ({})", t("EXIF"), exif_rows.len()));
+            }
+        });
+        ui.add_space(4.0);
+        ui.data_mut(|d| d.insert_temp(tab_id, active_tab));
+    }
+
+    let label_color = ui.visuals().weak_text_color();
+
+    // 1. Image & file details card
+    if matches!(active_tab, Tab::All | Tab::Image) && !basic.is_empty() {
+        egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.strong(egui::RichText::new(t("Image")).size(14.5));
+            ui.add_space(4.0);
+            for (key, value) in &basic {
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(138.0, 0.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.label(egui::RichText::new(t(key)).color(label_color));
+                        },
+                    );
+                    let display = display_value(key, value);
+                    let text = if key == "Dimensions" {
+                        egui::RichText::new(display.as_ref()).strong()
+                    } else {
+                        egui::RichText::new(display.as_ref())
+                    };
+                    ui.add(egui::Label::new(text).wrap().selectable(true));
+                    if key == "Dimensions" && ui.small_button(t("Copy")).clicked() {
+                        action = Some(Action::Copy { text: value.clone(), notice: "Dimensions copied." });
+                    }
+                    if key == "File" {
+                        if ui.small_button(t("Copy")).clicked() {
+                            action = Some(Action::Copy { text: value.clone(), notice: "Path copied." });
+                        }
+                        if ui.small_button(t("Open folder")).clicked() {
+                            let path = PathBuf::from(value);
+                            if let Some(parent) = path.parent() {
+                                action = Some(Action::OpenFolder(parent.to_path_buf()));
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    // 2. AI generation card
+    if matches!(active_tab, Tab::All | Tab::Ai) && has_ai {
+        ui.add_space(6.0);
+        let raw_ai: Vec<&&(String, String)> = ai_rows.iter().filter(|(k, _)| !is_ai_summary_key(k)).collect();
+        let has_raw_content = raw_ai.iter().any(|(_, v)| !v.trim().is_empty());
+
+        egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                let label = if key == "AI generation · parameters" { t("AI Parameters") } else { t(key) };
-                ui.strong(format!("{label}:"));
-                if copyable
+                ui.strong(egui::RichText::new(t("AI generation")).size(14.5));
+                if has_raw_content
                     && ui
                         .scope(|ui| {
-                            ui.spacing_mut().interact_size.y = 30.0;
-                            icons::tool_button(ui, "Copy", true)
-                        })
-                        .inner
-                {
-                    action = Some(Action::Copy(value.clone()));
-                }
-                if copyable
-                    && !value.trim().is_empty()
-                    && ui
-                        .scope(|ui| {
-                            ui.spacing_mut().interact_size.y = 30.0;
+                            ui.spacing_mut().interact_size.y = 28.0;
                             icons::tool_button(ui, "Save WebP with AI parameters (80%)", !busy)
                         })
                         .inner
@@ -55,22 +150,170 @@ pub fn show(ui: &mut egui::Ui, rows: &[(String, String)], busy: bool) -> Option<
                     action = Some(Action::SaveAiWebp);
                 }
             });
-            ui.push_id(key, |ui| {
-                value_field(ui, value);
-            });
-        } else {
-            ui.horizontal_top(|ui| {
-                ui.allocate_ui_with_layout(
-                    egui::vec2(130.0, 0.0),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| {
-                        ui.label(t(key));
-                    },
-                );
-                ui.add(egui::Label::new(display_value(key, value).as_ref()).wrap().selectable(true));
-            });
-        }
+            ui.add_space(4.0);
+
+            // Positive and Negative prompt fields
+            for &(key, value) in &ai_rows {
+                if !matches!(key.as_str(), "AI generation · positive" | "AI generation · negative") {
+                    continue;
+                }
+                ui.horizontal(|ui| {
+                    let label = if key == "AI generation · positive" {
+                        t("Positive prompt")
+                    } else {
+                        t("Negative prompt")
+                    };
+                    ui.strong(format!("{label}:"));
+                    if ui
+                        .scope(|ui| {
+                            ui.spacing_mut().interact_size.y = 26.0;
+                            icons::tool_button(ui, "Copy", !value.trim().is_empty())
+                        })
+                        .inner
+                    {
+                        action = Some(Action::Copy { text: value.clone(), notice: "AI content copied." });
+                    }
+                });
+                ui.push_id(key, |ui| {
+                    value_field(ui, value);
+                });
+                ui.add_space(4.0);
+            }
+
+            // Compact Model / LoRAs / Parameters summary
+            let meta_rows: Vec<&(String, String)> = ai_rows
+                .iter()
+                .copied()
+                .filter(|(k, _)| {
+                    matches!(k.as_str(), "AI generation · model" | "AI generation · loras" | "AI generation · params")
+                })
+                .collect();
+            if !meta_rows.is_empty() {
+                let mut summary_lines = Vec::new();
+                for (key, value) in &meta_rows {
+                    let label = match key.as_str() {
+                        "AI generation · model" => t("Model"),
+                        "AI generation · loras" => t("LoRAs"),
+                        _ => t("Parameters"),
+                    };
+                    summary_lines.push(format!("{label}: {value}"));
+                    ui.horizontal_top(|ui| {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(110.0, 0.0),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.label(egui::RichText::new(label).color(label_color));
+                            },
+                        );
+                        ui.add(egui::Label::new(value.as_str()).wrap().selectable(true));
+                    });
+                }
+                ui.add_space(2.0);
+                if ui.small_button(t("Copy")).clicked() {
+                    action = Some(Action::Copy {
+                        text: summary_lines.join("\n"),
+                        notice: "AI content copied.",
+                    });
+                }
+            }
+
+            // Collapsible raw JSON / parameters metadata
+            if !raw_ai.is_empty() {
+                ui.add_space(4.0);
+                let default_open = ai_rows.len() == raw_ai.len();
+                egui::CollapsingHeader::new(t("Raw metadata"))
+                    .id_salt("ai_raw_metadata")
+                    .default_open(default_open)
+                    .show(ui, |ui| {
+                        for &&(ref key, ref value) in &raw_ai {
+                            ui.add_space(2.0);
+                            ui.horizontal(|ui| {
+                                let label = if key == "AI generation · parameters" {
+                                    t("AI Parameters")
+                                } else {
+                                    t(key)
+                                };
+                                ui.strong(format!("{label}:"));
+                                if ui
+                                    .scope(|ui| {
+                                        ui.spacing_mut().interact_size.y = 26.0;
+                                        icons::tool_button(ui, "Copy", !value.trim().is_empty())
+                                    })
+                                    .inner
+                                {
+                                    action = Some(Action::Copy {
+                                        text: value.clone(),
+                                        notice: "AI content copied.",
+                                    });
+                                }
+                            });
+                            ui.push_id(key, |ui| {
+                                value_field(ui, value);
+                            });
+                        }
+                    });
+            }
+        });
     }
+
+    // 3. EXIF & other metadata card
+    if matches!(active_tab, Tab::All | Tab::Exif) && has_exif {
+        ui.add_space(6.0);
+        egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let title = format!("{} ({})", t("EXIF"), exif_rows.len());
+            let show_entries = |ui: &mut egui::Ui, action: &mut Option<Action>| {
+                for &(key, value) in &exif_rows {
+                    let long = key == "EXIF · UserComment" || value.contains('\n') || value.len() > 140;
+                    if long {
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.strong(format!("{}:", t(key)));
+                            if ui
+                                .scope(|ui| {
+                                    ui.spacing_mut().interact_size.y = 26.0;
+                                    icons::tool_button(ui, "Copy", !value.trim().is_empty())
+                                })
+                                .inner
+                            {
+                                *action = Some(Action::Copy {
+                                    text: value.clone(),
+                                    notice: "Metadata copied.",
+                                });
+                            }
+                        });
+                        ui.push_id(key, |ui| {
+                            value_field(ui, value);
+                        });
+                    } else {
+                        ui.horizontal_top(|ui| {
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(160.0, 0.0),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    let short_key =
+                                        key.strip_prefix("EXIF · ").or_else(|| key.strip_prefix("PNG · ")).unwrap_or(key);
+                                    ui.label(egui::RichText::new(short_key).color(label_color));
+                                },
+                            );
+                            ui.add(egui::Label::new(value.as_str()).wrap().selectable(true));
+                        });
+                    }
+                }
+            };
+            if active_tab == Tab::Exif || exif_rows.len() <= 10 {
+                ui.strong(egui::RichText::new(title).size(14.5));
+                ui.add_space(4.0);
+                show_entries(ui, &mut action);
+            } else {
+                egui::CollapsingHeader::new(egui::RichText::new(title).strong())
+                    .id_salt("exif_metadata_card")
+                    .default_open(false)
+                    .show(ui, |ui| show_entries(ui, &mut action));
+            }
+        });
+    }
+
     action
 }
 

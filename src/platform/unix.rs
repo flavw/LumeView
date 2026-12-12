@@ -61,7 +61,7 @@ fn resolve_text_fonts() -> Vec<(String, PathBuf)> {
 /// and skipping duplicates.
 pub fn fallback_ui_fonts() -> Vec<(PathBuf, u32)> {
     let mut fonts: Vec<(PathBuf, u32)> = Vec::new();
-    for lang in ["ja", "zh-cn", "ko"] {
+    for lang in ["ja", "zh-cn", "zh-tw", "ko"] {
         if let Some(font) = fontconfig::best_match(&format!(":lang={lang}")).filter(|f| f.covers(lang)) {
             let face = (font.path, font.index);
             if !fonts.contains(&face) {
@@ -192,6 +192,12 @@ pub fn release_print_files() {}
 /// winit 0.30 implements file drag and drop on X11 but not on Wayland.
 pub fn supports_file_drop(window: &impl HasWindowHandle) -> bool {
     !matches!(window.window_handle().map(|handle| handle.as_raw()), Ok(RawWindowHandle::Wayland(_)))
+}
+
+/// Opens `path` in the desktop file manager.
+pub fn open_folder(path: &Path) -> crate::error::Result<()> {
+    Command::new("xdg-open").arg(path).spawn()?;
+    Ok(())
 }
 
 #[cfg(test)]

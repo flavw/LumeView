@@ -64,6 +64,9 @@ fn main() -> eframe::Result<()> {
                 .with_app_id("LumeView")
                 .with_inner_size([1100.0, 780.0])
                 .with_min_inner_size([480.0, 320.0]),
+            multisampling: 0,
+            depth_buffer: 0,
+            stencil_buffer: 0,
             ..Default::default()
         },
         Box::new(|cc| Ok(Box::new(App::new(cc, initial, preload)))),

@@ -22,7 +22,7 @@ impl Options {
                     options.target = Some(target);
                 }
                 _ if arg.starts_with("--lang=") => {
-                    options.language = match &arg[7..] {
+                    options.language = match arg[7..].to_ascii_lowercase().as_str() {
                         "en" => 0,
                         "pt" => 1,
                         "es" => 2,
@@ -30,7 +30,15 @@ impl Options {
                         "de" => 4,
                         "ja" => 5,
                         "it" => 6,
-                        _ => return Err("Supported languages: en, pt, es, fr, de, ja, it.".into()),
+                        "zh" => 7,
+                        "ru" => 8,
+                        "ko" => 9,
+                        "pl" => 10,
+                        "tr" => 11,
+                        "uk" => 12,
+                        "nl" => 13,
+                        "zh-tw" => 14,
+                        _ => return Err("Supported languages: en, pt, es, fr, de, ja, it, zh, zh-tw, ru, ko, pl, tr, uk, nl.".into()),
                     };
                 }
                 _ => return Err(format!("Unknown argument: {arg}")),
@@ -165,6 +173,14 @@ mod installer {
             "LumeView für dieses Benutzerkonto installieren?\n\nErstellt eine Verknüpfung und fügt LumeView zu „Öffnen mit“ hinzu. Die Standard-Apps bleiben unverändert.",
             "このユーザーにLumeViewをインストールしますか？\n\nショートカットを作成し、LumeViewを「プログラムから開く」に追加します。既定のアプリは変更されません。",
             "Installare LumeView per questo utente?\n\nCrea un collegamento e aggiunge LumeView ad Apri con. Le app predefinite non vengono modificate.",
+            "要为当前用户安装 LumeView 吗？\n\n这将创建快捷方式并将 LumeView 添加到“打开方式”，不会更改您的默认应用。",
+            "Установить LumeView для этого пользователя?\n\nБудет создан ярлык и добавлен пункт «Открыть с помощью». Приложения по умолчанию не изменятся.",
+            "현재 사용자에게 LumeView를 설치하시겠습니까?\n\n바로 가기를 만들고 연결 프로그램에 추가합니다. 기본 앱은 변경되지 않습니다.",
+            "Zainstalować LumeView dla tego użytkownika?\n\nUtworzy skrót i doda pozycję Otwórz za pomocą. Domyślne aplikacje nie zostaną zmienione.",
+            "LumeView bu kullanıcı için kurulsun mu?\n\nKısayol oluşturur ve Birlikte aç menüsüne ekler. Varsayılan uygulamalarınız değiştirilmez.",
+            "Встановити LumeView для цього користувача?\n\nБуде створено ярлик і додано пункт «Відкрити за допомогою». Типові програми не зміняться.",
+            "LumeView voor deze gebruiker installeren?\n\nMaakt een snelkoppeling en voegt Openen met toe. Uw standaardapps worden niet gewijzigd.",
+            "要為目前使用者安裝 LumeView 嗎？\n\n這將建立捷徑並將 LumeView 新增至「開啟檔案」，不會變更您的預設應用程式。",
         ];
         if !options.silent && message(prompts[options.language], MB_YESNO | MB_ICONINFORMATION) != IDYES {
             return 1602;
@@ -180,6 +196,14 @@ mod installer {
                         "LumeView wurde erfolgreich installiert.",
                         "LumeViewをインストールしました。",
                         "LumeView è stato installato.",
+                        "LumeView 安装成功。",
+                        "LumeView успешно установлен.",
+                        "LumeView가 성공적으로 설치되었습니다.",
+                        "LumeView został pomyślnie zainstalowany.",
+                        "LumeView başarıyla kuruldu.",
+                        "LumeView успішно встановлено.",
+                        "LumeView is succesvol geïnstalleerd.",
+                        "LumeView 安裝成功。",
                     ];
                     message(completed[options.language], MB_ICONINFORMATION);
                 }
@@ -195,6 +219,14 @@ mod installer {
                         "Installation fehlgeschlagen",
                         "インストールに失敗しました",
                         "Installazione non riuscita",
+                        "安装失败",
+                        "Ошибка установки",
+                        "설치 실패",
+                        "Instalacja nie powiodła się",
+                        "Kurulum başarısız",
+                        "Помилка встановлення",
+                        "Installatie mislukt",
+                        "安裝失敗",
                     ];
                     message(&format!("{} ({code}):\n{error}", failed[options.language]), MB_ICONERROR);
                 }
@@ -227,6 +259,14 @@ mod tests {
         assert_eq!(Options::parse(["--lang=de".into()].into_iter()).unwrap().language, 4);
         assert_eq!(Options::parse(["--lang=ja".into()].into_iter()).unwrap().language, 5);
         assert_eq!(Options::parse(["--lang=it".into()].into_iter()).unwrap().language, 6);
+        assert_eq!(Options::parse(["--lang=zh".into()].into_iter()).unwrap().language, 7);
+        assert_eq!(Options::parse(["--lang=ru".into()].into_iter()).unwrap().language, 8);
+        assert_eq!(Options::parse(["--lang=ko".into()].into_iter()).unwrap().language, 9);
+        assert_eq!(Options::parse(["--lang=pl".into()].into_iter()).unwrap().language, 10);
+        assert_eq!(Options::parse(["--lang=tr".into()].into_iter()).unwrap().language, 11);
+        assert_eq!(Options::parse(["--lang=uk".into()].into_iter()).unwrap().language, 12);
+        assert_eq!(Options::parse(["--lang=nl".into()].into_iter()).unwrap().language, 13);
+        assert_eq!(Options::parse(["--lang=zh-TW".into()].into_iter()).unwrap().language, 14);
         assert!(Options::parse(["--stage-only".into()].into_iter()).is_err());
         assert!(Options::parse(["/invalid".into()].into_iter()).is_err());
         let options =

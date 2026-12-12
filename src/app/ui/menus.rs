@@ -117,13 +117,6 @@ impl App {
         if item(ui, "Open", &shortcuts::label(Action::Open)) {
             self.choose_open();
         }
-        if item(ui, "Screen capture", &shortcuts::label(Action::Capture)) {
-            self.feedback.dialog = Some(Dialog::Capture(Default::default()));
-        }
-        if item(ui, "New image", &shortcuts::label(Action::NewImage)) {
-            self.feedback.dialog =
-                Some(Dialog::NewImage(crate::app::dialogs::NewImage::new(self.dimensions())));
-        }
         for (label, saved) in [("Recent files", false), ("Recently saved files", true)] {
             let list = if saved { &self.settings.recent_saved } else { &self.settings.recent };
             ui.add_enabled_ui(!list.is_empty(), |ui| {
@@ -148,6 +141,14 @@ impl App {
                 });
             });
         }
+        if item(ui, "Screen capture", &shortcuts::label(Action::Capture)) {
+            self.feedback.dialog = Some(Dialog::Capture(Default::default()));
+        }
+        if item(ui, "New image", &shortcuts::label(Action::NewImage)) {
+            self.feedback.dialog =
+                Some(Dialog::NewImage(crate::app::dialogs::NewImage::new(self.dimensions())));
+        }
+        ui.separator();
         if item(ui, "Save image", &shortcuts::label(Action::Save)) {
             self.save_original();
         }
@@ -160,16 +161,6 @@ impl App {
                 self.save_selection_as();
             }
         });
-        if ui
-            .add_enabled(
-                self.document.image.is_some(),
-                egui::Button::new(t("Print")).shortcut_text(shortcuts::label(Action::Print)),
-            )
-            .clicked()
-        {
-            ui.close_menu();
-            self.print_image();
-        }
         if item(ui, "Rename", &shortcuts::label(Action::Rename)) {
             if let Some(p) = &self.document.path {
                 self.feedback.dialog = Some(Dialog::Rename(Rename {
@@ -179,6 +170,7 @@ impl App {
                 }));
             }
         }
+        ui.separator();
         ui.menu_button(t("Metadata"), |ui| {
             if ui.selectable_label(self.chrome.exif.is_some(), t("EXIF window")).clicked() {
                 ui.close_menu();
@@ -283,6 +275,17 @@ impl App {
             self.confirm_delete(true);
         }
         ui.separator();
+        if ui
+            .add_enabled(
+                self.document.image.is_some(),
+                egui::Button::new(t("Print")).shortcut_text(shortcuts::label(Action::Print)),
+            )
+            .clicked()
+        {
+            ui.close_menu();
+            self.print_image();
+        }
+        ui.separator();
         if item(ui, "Exit", &shortcuts::label(Action::Cancel)) {
             self.close_program(ctx);
         }
@@ -343,38 +346,47 @@ impl App {
             self.edits.selection = None;
             self.edits.lossless = false;
         }
-        ui.add_enabled_ui(self.edits.last_selection.is_some() && self.edits.selection.is_none(), |ui| {
-            if item(ui, "Restore last selection", "") {
-                self.restore_selection();
-            }
-        });
-        ui.add_enabled_ui(selected, |ui| {
-            if item(ui, "Maximize and center selection", "") {
-                self.maximize_selection();
-            }
-        });
-        ui.menu_button(t("Selection shape"), |ui| {
-            for (label, shape) in
-                [("Rectangle", Shape::Rectangle), ("Ellipse", Shape::Ellipse), ("Freehand", Shape::Freehand)]
-            {
-                if ui.radio_value(&mut self.settings.selection_shape, shape, t(label)).clicked() {
-                    ui.close_menu();
+        ui.menu_button(t("Selection options"), |ui| {
+            ui.add_enabled_ui(
+                self.edits.last_selection.is_some() && self.edits.selection.is_none(),
+                |ui| {
+                    if item(ui, "Restore last selection", "") {
+                        self.restore_selection();
+                    }
+                },
+            );
+            ui.add_enabled_ui(selected, |ui| {
+                if item(ui, "Maximize and center selection", "") {
+                    self.maximize_selection();
                 }
-            }
-        });
-        ui.menu_button(t("Selection grid"), |ui| {
-            for (label, grid) in [
-                ("None", Grid::None),
-                ("Thirds", Grid::Thirds),
-                ("Quarters", Grid::Quarters),
-                ("Golden section", Grid::GoldenSection),
-            ] {
-                if ui.radio_value(&mut self.settings.selection_grid, grid, t(label)).clicked() {
-                    ui.close_menu();
+            });
+            ui.separator();
+            ui.menu_button(t("Selection shape"), |ui| {
+                for (label, shape) in [
+                    ("Rectangle", Shape::Rectangle),
+                    ("Ellipse", Shape::Ellipse),
+                    ("Freehand", Shape::Freehand),
+                ] {
+                    if ui.radio_value(&mut self.settings.selection_shape, shape, t(label)).clicked() {
+                        ui.close_menu();
+                    }
                 }
-            }
+            });
+            ui.menu_button(t("Selection grid"), |ui| {
+                for (label, grid) in [
+                    ("None", Grid::None),
+                    ("Thirds", Grid::Thirds),
+                    ("Quarters", Grid::Quarters),
+                    ("Golden section", Grid::GoldenSection),
+                ] {
+                    if ui.radio_value(&mut self.settings.selection_grid, grid, t(label)).clicked() {
+                        ui.close_menu();
+                    }
+                }
+            });
+            ui.separator();
+            ui.checkbox(&mut self.edits.inverted, t("Use inverted selection (effects act outside)"));
         });
-        ui.checkbox(&mut self.edits.inverted, t("Use inverted selection (effects act outside)"));
         ui.separator();
         ui.add_enabled_ui(self.document.image.is_some() && !self.background.busy, |ui| {
             if item(ui, "Insert text", &shortcuts::label(Action::InsertText)) {
@@ -459,6 +471,15 @@ impl App {
                 self.invert_crop_ratio();
             }
         });
+        ui.add_enabled_ui(
+            self.document.image.is_some() && !self.background.busy && self.document.loading.is_none(),
+            |ui| {
+                if item(ui, "Export image tiles", "") {
+                    self.feedback.dialog =
+                        Some(Dialog::ExportTiles(crate::app::dialogs::ExportTiles::default()));
+                }
+            },
+        );
         ui.separator();
         ui.menu_button(t("Transform"), |ui| {
             ui.add_enabled_ui(self.document.jpeg.is_some() && !self.edits.dirty, |ui| {
@@ -500,6 +521,20 @@ impl App {
                 self.geometry_dialog(geometry::SKEW);
             }
         });
+        if item(ui, "Resize", &shortcuts::label(Action::Resize)) {
+            let (w, h) = self.dimensions();
+            self.feedback.dialog = Some(Dialog::Resize(Resize::new((w, h))));
+        }
+        ui.add_enabled_ui(
+            self.document.image.is_some() && !self.background.busy && self.document.loading.is_none(),
+            |ui| {
+                if item(ui, "Canvas Size", "") {
+                    self.feedback.dialog =
+                        Some(Dialog::CanvasSize(canvas_size::Dialog::new(self.dimensions())));
+                }
+            },
+        );
+        ui.separator();
         ui.menu_button(t("Frames and shapes"), |ui| {
             if item(ui, "Add border / frame", &shortcuts::label(Action::Frame)) {
                 self.geometry_dialog(geometry::FRAME);
@@ -523,28 +558,13 @@ impl App {
                 if let Some(image) = &self.document.image {
                     match crate::app::dialogs::Palette::new(image) {
                         Some(palette) => self.feedback.dialog = Some(Dialog::Palette(palette)),
-                        None => self.toast("The image has more than 256 colors: reduce its colors first."),
+                        None => {
+                            self.feedback.dialog = Some(Dialog::PaletteTooManyColors { no_selected: false });
+                        }
                     }
                 }
             }
         });
-        if item(ui, "Resize", &shortcuts::label(Action::Resize)) {
-            let (w, h) = self.dimensions();
-            self.feedback.dialog = Some(Dialog::Resize(Resize::new((w, h))));
-        }
-        ui.add_enabled_ui(
-            self.document.image.is_some() && !self.background.busy && self.document.loading.is_none(),
-            |ui| {
-                if item(ui, "Canvas Size", "") {
-                    self.feedback.dialog =
-                        Some(Dialog::CanvasSize(canvas_size::Dialog::new(self.dimensions())));
-                }
-                if item(ui, "Export image tiles", "") {
-                    self.feedback.dialog =
-                        Some(Dialog::ExportTiles(crate::app::dialogs::ExportTiles::default()));
-                }
-            },
-        );
     }
     /// The Effects submenu: effects without settings apply at once, the others open the Effects
     /// dialog on their entry.
@@ -655,7 +675,7 @@ impl App {
             }
         });
     }
-    /// The Exibir menu: bars, view rotation, reload, slideshow, fullscreen and zoom.
+    /// The View menu: animation, bars and grid, zoom and window, inspection, folder and slideshow.
     fn view_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.animation.current.is_some() {
             if ui
@@ -670,6 +690,7 @@ impl App {
             if item(ui, "Extract all frames", "") {
                 self.extract_frames();
             }
+            ui.separator();
         }
         ui.checkbox(&mut self.settings.show_toolbar, t("Toolbar"));
         ui.checkbox(
@@ -677,6 +698,9 @@ impl App {
             format!("{} ({})", t("Paint dialog"), shortcuts::label(Action::PaintPanel)),
         );
         ui.checkbox(&mut self.settings.show_status_bar, t("Status bar"));
+        if ui.checkbox(&mut self.settings.show_title_bar, t("Title bar")).changed() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(self.settings.show_title_bar));
+        }
         ui.menu_button(t("Fixed grid over the image"), |ui| {
             for (label, spacing) in [
                 ("Off", 0),
@@ -690,10 +714,58 @@ impl App {
                 }
             }
         });
-        if ui.checkbox(&mut self.settings.show_title_bar, t("Title bar")).changed() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(self.settings.show_title_bar));
-        }
         ui.separator();
+        if item(ui, "Fullscreen / window", &shortcuts::labels(&[Action::Confirm, Action::ToggleFullscreen])) {
+            self.toggle_fullscreen(ctx);
+        }
+        ui.menu_button(t("Zoom"), |ui| {
+            if item(ui, "Zoom in", &shortcuts::label(Action::ZoomIn)) {
+                self.zoom_by(1.25);
+            }
+            if item(ui, "Zoom out", &shortcuts::label(Action::ZoomOut)) {
+                self.zoom_by(0.8);
+            }
+            ui.separator();
+            for (label, fit) in FITS {
+                if item(ui, label, "") {
+                    self.set_fit(fit);
+                }
+            }
+        });
+        self.view_rotation_menu(ui);
+        ui.checkbox(
+            &mut self.settings.lock_zoom,
+            format!("{} ({})", t("Lock the zoom between images"), shortcuts::label(Action::LockZoom)),
+        );
+        ui.checkbox(
+            &mut self.settings.keep_scroll,
+            format!(
+                "{} ({})",
+                t("Keep the scroll position between images"),
+                shortcuts::label(Action::KeepScroll)
+            ),
+        );
+        if item(ui, "Fit the window to the image", "") {
+            self.fit_window_to_image(ctx);
+        }
+        ui.checkbox(&mut self.settings.fit_window_to_images, t("Resize the window to each image"));
+        ui.separator();
+        ui.checkbox(
+            &mut self.chrome.histogram,
+            format!("{} ({})", t("Histogram"), shortcuts::label(Action::Histogram)),
+        );
+        ui.add_enabled_ui(self.document.image.is_some(), |ui| {
+            if item(ui, "Compare images", "") {
+                if let Some(image) = self.document.image.clone() {
+                    self.feedback.dialog =
+                        Some(Dialog::Compare(Box::new(crate::app::dialogs::Compare::new(image))));
+                }
+            }
+        });
+        ui.separator();
+        if item(ui, "Go to image", &shortcuts::label(Action::GoTo)) && !self.document.files.is_empty() {
+            self.feedback.dialog = Some(Dialog::GoTo(GoTo { number: String::new(), focus: true }));
+        }
         ui.menu_button(t("Sort files by"), |ui| {
             use model::SortKey;
             let before = self.settings.sort;
@@ -713,37 +785,6 @@ impl App {
                 self.resort_folder();
             }
         });
-        if item(ui, "Go to image", &shortcuts::label(Action::GoTo)) && !self.document.files.is_empty() {
-            self.feedback.dialog = Some(Dialog::GoTo(GoTo { number: String::new(), focus: true }));
-        }
-        ui.checkbox(
-            &mut self.settings.lock_zoom,
-            format!("{} ({})", t("Lock the zoom between images"), shortcuts::label(Action::LockZoom)),
-        );
-        ui.checkbox(
-            &mut self.settings.keep_scroll,
-            format!(
-                "{} ({})",
-                t("Keep the scroll position between images"),
-                shortcuts::label(Action::KeepScroll)
-            ),
-        );
-        if item(ui, "Fit the window to the image", "") {
-            self.fit_window_to_image(ctx);
-        }
-        ui.separator();
-        ui.checkbox(
-            &mut self.chrome.histogram,
-            format!("{} ({})", t("Histogram"), shortcuts::label(Action::Histogram)),
-        );
-        ui.add_enabled_ui(self.document.image.is_some(), |ui| {
-            if item(ui, "Compare images", "") {
-                if let Some(image) = self.document.image.clone() {
-                    self.feedback.dialog =
-                        Some(Dialog::Compare(Box::new(crate::app::dialogs::Compare::new(image))));
-                }
-            }
-        });
         ui.menu_button(t("Watched folder"), |ui| {
             let watching = self.background.watch.is_some();
             if ui.selectable_label(watching, t("Watch the folder for new images")).clicked() {
@@ -757,23 +798,18 @@ impl App {
             ui.checkbox(&mut self.settings.watch_subfolders, t("Include subfolders"));
             ui.checkbox(&mut self.settings.watch_list_only, t("Only add new images to the list"));
         });
-        ui.checkbox(&mut self.settings.fit_window_to_images, t("Resize the window to each image"));
-        ui.separator();
-        self.view_rotation_menu(ui);
         if item(ui, "Reload image and folder", &shortcuts::label(Action::Reload)) {
             if let Some(p) = self.source_path() {
                 self.open(p);
             }
         }
+        ui.separator();
         if item(
             ui,
             if self.slideshow.active { "Stop slideshow" } else { "Start slideshow" },
             &shortcuts::label(Action::Slideshow),
         ) {
             self.toggle_slideshow();
-        }
-        if item(ui, "Slideshow options and exports", "") {
-            self.feedback.dialog = Some(Dialog::Slideshow(Default::default()));
         }
         if self.slideshow.active
             && item(
@@ -784,43 +820,47 @@ impl App {
         {
             self.slideshow.paused = !self.slideshow.paused;
         }
-
-        ui.separator();
-
-        if item(ui, "Fullscreen / window", &shortcuts::labels(&[Action::Confirm, Action::ToggleFullscreen])) {
-            self.toggle_fullscreen(ctx);
+        if item(ui, "Slideshow options and exports", "") {
+            self.feedback.dialog = Some(Dialog::Slideshow(Default::default()));
         }
-        ui.menu_button(t("Zoom"), |ui| {
-            if item(ui, "Zoom in", &shortcuts::label(Action::ZoomIn)) {
-                self.zoom_by(1.25);
-            }
-            if item(ui, "Zoom out", &shortcuts::label(Action::ZoomOut)) {
-                self.zoom_by(0.8);
-            }
-            ui.separator();
-            for (label, fit) in FITS {
-                if item(ui, label, "") {
-                    self.set_fit(fit);
-                }
-            }
-        });
     }
-    /// The Ajuda menu, sized to fit the shortcut label.
+    /// The Help menu, sized to fit its longest label.
     fn help_menu(&mut self, ui: &mut egui::Ui) {
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         let font = egui::TextStyle::Button.resolve(ui.style());
         let measure = |text: String| {
             ui.painter().layout_no_wrap(text, font.clone(), ui.visuals().text_color()).size().x
         };
-        let width =
-            (measure(t("Shortcuts")) + measure(shortcuts::label(Action::Help)) + ui.spacing().item_spacing.x)
-                .max(measure(t("About")))
-                + 2.0 * ui.spacing().button_padding.x
-                + 4.0;
+        let width = (measure(t("Shortcuts"))
+            + measure(shortcuts::label(Action::Help))
+            + ui.spacing().item_spacing.x)
+            .max(measure(t("Open program folder")))
+            .max(measure(t("Check for updates")))
+            .max(measure(t("About")))
+            + 2.0 * ui.spacing().button_padding.x
+            + 4.0;
         ui.set_width(width);
         if item(ui, "Shortcuts", &shortcuts::label(Action::Help)) {
             self.feedback.dialog = Some(Dialog::Help);
         }
+        if item(ui, "Open program folder", "") {
+            match std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(Path::to_path_buf))
+                .ok_or_else(|| crate::error::Error::Message("Could not locate the program folder."))
+                .and_then(|dir| crate::platform::open_folder(&dir))
+            {
+                Ok(()) => {}
+                Err(error) => self.fail(error),
+            }
+        }
+        if item(ui, "Check for updates", "") {
+            self.feedback.dialog = Some(Dialog::UpdateCheck(crate::app::dialogs::UpdateCheck::Checking));
+            self.background.jobs.spawn(|| {
+                crate::app::messages::Message::UpdateChecked(crate::app::dialogs::update::check_latest())
+            });
+        }
+        ui.separator();
         if item(ui, "About", "") {
             self.feedback.dialog = Some(Dialog::About);
         }

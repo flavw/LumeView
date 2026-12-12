@@ -8,7 +8,8 @@ use eframe::egui::{self, Vec2};
 pub(super) fn show(app: &mut App, ui: &mut egui::Ui) -> Outcome {
     let mut outcome = Outcome::Keep;
     ui.horizontal(|ui| {
-        ui.image((app.logo.id(), Vec2::splat(96.0)));
+        let logo_id = app.logo(ui.ctx()).id();
+        ui.image((logo_id, Vec2::splat(96.0)));
         ui.vertical(|ui| {
             ui.heading("LumeView");
             ui.horizontal(|ui| {
@@ -18,6 +19,7 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui) -> Outcome {
             ui.label(t("A simple, fast image viewer."));
             ui.label(t("This kitten is called Lume."));
             ui.label(t("Created by flavw · CC0 1.0"));
+            ui.label(t("Co-author: Kalirhan"));
         });
     });
     ui.add_space(8.0);

@@ -1,12 +1,17 @@
 //! Fallback fonts for the interface. egui's built-in fonts have no CJK glyphs, so without a
-//! fallback Chinese, Japanese and Korean text (common in AI prompts) is drawn as boxes. A bundled
-//! Japanese font covers the Japanese interface on every system; covering system fonts follow it.
-//! Both are added after the built-in fonts, so Latin text is unchanged.
+//! fallback Chinese, Japanese and Korean text is drawn as boxes. To keep startup fast on low-end
+//! hardware, CJK fonts are loaded only when needed (when a CJK interface language is active, or
+//! lazily when viewing metadata that may contain CJK text).
+use crate::i18n::Language;
 use eframe::egui;
 use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Japanese font with the glyphs of the Japanese interface (licence in THIRD_PARTY_LICENSES.txt).
 const JAPANESE_FONT: &[u8] = include_bytes!("../assets/fonts/lumeview-japanese.ttf");
+
+static JAPANESE_LOADED: AtomicBool = AtomicBool::new(false);
+static SYSTEM_CJK_LOADED: AtomicBool = AtomicBool::new(false);
 
 fn fallback(name: &str, data: egui::FontData) -> FontInsert {
     let families = [egui::FontFamily::Proportional, egui::FontFamily::Monospace]
@@ -16,22 +21,42 @@ fn fallback(name: &str, data: egui::FontData) -> FontInsert {
     FontInsert::new(name, data, families)
 }
 
-/// Adds the bundled Japanese font, then looks the system fallback fonts up and reads them off the
-/// UI thread; egui applies them at the start of the next frame, so the window opens without
-/// waiting for fontconfig.
-pub fn install(ctx: &egui::Context) {
-    ctx.add_font(fallback("lumeview-japanese", egui::FontData::from_static(JAPANESE_FONT)));
-    let ctx = ctx.clone();
-    std::thread::spawn(move || {
-        for (number, (path, face)) in crate::platform::fallback_ui_fonts().into_iter().enumerate() {
-            let Ok(bytes) = std::fs::read(&path) else {
-                continue;
-            };
-            let data = egui::FontData { font: bytes.into(), index: face, tweak: Default::default() };
-            ctx.add_font(fallback(&format!("system-cjk-{number}"), data));
-        }
-        ctx.request_repaint();
-    });
+fn ensure_japanese(ctx: &egui::Context) {
+    if !JAPANESE_LOADED.swap(true, Ordering::Relaxed) {
+        ctx.add_font(fallback("lumeview-japanese", egui::FontData::from_static(JAPANESE_FONT)));
+    }
+}
+
+fn ensure_system_cjk(ctx: &egui::Context) {
+    if !SYSTEM_CJK_LOADED.swap(true, Ordering::Relaxed) {
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            for (number, (path, face)) in crate::platform::fallback_ui_fonts().into_iter().enumerate() {
+                let Ok(bytes) = std::fs::read(&path) else {
+                    continue;
+                };
+                let data = egui::FontData { font: bytes.into(), index: face, tweak: Default::default() };
+                ctx.add_font(fallback(&format!("system-cjk-{number}"), data));
+            }
+            ctx.request_repaint();
+        });
+    }
+}
+
+/// Ensures the fonts required for `language` are installed. Non-CJK languages pay zero startup cost.
+pub fn ensure_for_language(ctx: &egui::Context, language: Language) {
+    match language {
+        Language::Japanese => ensure_japanese(ctx),
+        Language::Chinese | Language::TraditionalChinese | Language::Korean => ensure_system_cjk(ctx),
+        _ => {}
+    }
+}
+
+/// Loads all CJK fallback fonts lazily (for dialogs such as Image Information that may display
+/// AI prompts or EXIF metadata in any script).
+pub fn ensure_cjk_fallback(ctx: &egui::Context) {
+    ensure_japanese(ctx);
+    ensure_system_cjk(ctx);
 }
 
 #[cfg(test)]

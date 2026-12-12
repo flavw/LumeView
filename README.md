@@ -24,7 +24,7 @@ See the [manual installation instructions](docs/manual-installation.md).
 - Selections: rectangle, ellipse or freehand (the outline follows the selection when it is moved or resized), thirds / quarters / golden-section guides, inverted selection, numeric selection in pixels, centimetres or inches with standard sizes, maximize and center, restore the last one; cut, cut outside, paste into the selection or beside the image, remove or insert strips, auto crop borders, crop to the visible area, save the selection as a file, and a fixed grid over the image.
 - Geometry: fine rotation with a preview and straightening by drawing a line, skew, frames of up to four flat, raised or sunken layers, rounded corners and circle, hexagon, star or heart shapes, drop shadows, tiled images, new empty images, canvas growth filled with a blurred copy of the image, image tiles exported to separate files, and resizing in pixels, percent, centimetres or inches with presets, a choice of resampling filter and optional sharpening.
 - Text (Ctrl+T, at the selection): bold, italic, underline, strikethrough, alignment, opacity, outline, a box or speech-bubble background, rotation, captions in a band above or below the image, and placeholders for the file name, folder, size, date taken, date and time. Watermark images in any corner, edge or the centre with size and opacity, and highlighting an area with a translucent color.
-- Basic editing in Paint dialog: brush, fill, clone stamp, spot healing, Remove, shapes, arrows and floating text, with undo/redo.
+- Basic editing in Paint dialog: brush, dodge/burn (lighten/darken), fill, clone stamp, spot healing, Remove, shapes, arrows and floating text, with undo/redo.
 - Effects dialog with a before and after preview: color corrections (brightness, contrast, gamma, saturation, color balance), tone curves per channel over the histogram, automatic color adjustment, negative and channel operations, color replacement and reduction with dithering, transparency, sharpen, blur, median noise reduction, red-eye reduction and artistic filters (emboss, edge detection, oil paint, pixelize, stained glass, tilt-shift and more). With a selection, effects apply inside it.
 - Saving in JPEG, PNG, WebP, JPEG XL, AVIF, GIF, TIFF, BMP, ICO, TGA, PPM, JPEG 2000 and PDF, with progressive JPEG, full chroma and a largest file size, PNG compression and interlacing, a transparent color for GIF and PNG, TIFF compression, grayscale, and the original file date kept on request; named save profiles, the estimated JPEG size at the chosen quality and the estimated quality of the original JPEG (also in Image information). On Windows, File → Save with options opens this dialog instead of the system one.
 - Multipage TIFF and PDF: page navigation (Ctrl+Page Down / Ctrl+Page Up), page editing (reorder, turn, remove or insert pages, saved over the document or as a new one), page extraction, new documents from a list of images and appending the image as a page. PDF, EPS, PS and AI files open through ImageMagick and Ghostscript; animated WebP and APNG play like GIFs. An image of up to 256 colors can have its palette edited, exported or imported (JASC-PAL), and renaming a file also renames its sidecars (XMP, AAE, JSON, TXT).
@@ -34,7 +34,7 @@ See the [manual installation instructions](docs/manual-installation.md).
 - Screen capture (Ctrl+Shift+A) through the desktop portal on Linux, with a delay, hiding LumeView and saving to a folder; text recognition (OCR) of the image or selection with Tesseract, with QR and barcodes through zbarimg; a Print dialog with paper, orientation, fit, fill, size at a DPI or a scale, margins, centering, header and footer with placeholders, the selection only or every page of a multipage document, and a preview.
 - Batch resizing, conversion and renaming; horizontal or vertical panorama creation.
 - AI generation metadata inspection and preservation in WebP EXIF, clipboard images and JPEG/PNG/WebP export.
-- Customizable shortcuts, dark/light/neon themes, and English, Portuguese, Spanish, French, German, Italian and Japanese interfaces.
+- Customizable shortcuts, dark/light/neon themes, and English, Portuguese, Spanish, French, German, Italian, Dutch, Polish, Turkish, Russian, Ukrainian, Japanese, Simplified Chinese, Traditional Chinese and Korean interfaces.
 
 ![LumeView Paint dialog](docs/screenshot-paint.jpg)
 
@@ -100,10 +100,11 @@ Tool shortcuts take priority over viewer shortcuts while Paint dialog is active.
 | J | Last-used spot healing / Remove tool |
 | Shift+J | Cycle spot healing / Remove |
 | S | Clone stamp; Alt+click sets the source |
+| O / Shift+O | Last-used Dodge (lighten) / Burn (darken) tool; Shift+O cycles between them |
 | G | Paint bucket |
 | T | Floating text |
 | U / Shift+U | Last-used shape / cycle rectangle, ellipse, line and arrow |
-| Alt+right-drag | Adjust brush, clone stamp, spot healing or Remove size; vertical dragging changes hardness for Brush only |
+| Alt+right-drag | Adjust brush, clone stamp, dodge/burn, spot healing or Remove size; vertical dragging changes hardness for Brush and Dodge/Burn |
 | Ctrl+Z / Ctrl+J | Undo / redo |
 | Ctrl+Enter / Esc | Apply / cancel floating text |
 
@@ -140,7 +141,9 @@ CI runs `cargo fmt --check`, clippy (all targets) and the tests on Linux. On Win
 
 After building the release executable, run `powershell -File installer/build.ps1`. Place the ImageMagick and jpegtran distributions under `tools/` first. The script creates `LumeView-Setup.exe`; `/S` enables silent installation. See [installer exit codes](installer/STORE-INSTALLER.md).
 
-## License and AI assistance
+## Credits, license and AI assistance
+
+Created by **flavw** with co-author **Kalirhan** ([github.com/darklenre](https://github.com/darklenre)).
 
 LumeView's own source code and assets are dedicated to the public domain under **CC0 1.0 Universal**. See [LICENSE](LICENSE). Third-party libraries and bundled tools retain their respective licenses; see [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) and their accompanying notices.
 

@@ -18,6 +18,8 @@ pub enum Tool {
     Crop,
     Text,
     Hand,
+    Dodge,
+    Burn,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Bounds {
@@ -89,6 +91,61 @@ pub fn brush(
             let coverage = if d <= inner { 1.0 } else { ((r + 0.5 - d) / (r - inner + 0.5)).clamp(0.0, 1.0) };
             if coverage > 0.0 {
                 blend(im.get_pixel_mut(x, y), color, coverage);
+            }
+        }
+    }
+    bounds
+}
+/// Softly lightens (dodge) or darkens (burn) pixels along the swept brush segment `a..b`.
+pub fn dodge_burn(
+    im: &mut RgbaImage,
+    a: [f32; 2],
+    b: [f32; 2],
+    diameter: f32,
+    hardness: f32,
+    strength: f32,
+    burn: bool,
+) -> Bounds {
+    let r = diameter.max(1.0) * 0.5;
+    let bounds = Bounds::around(a, b, r + 1.0, im);
+    let dx = b[0] - a[0];
+    let dy = b[1] - a[1];
+    let length = dx * dx + dy * dy;
+    let inner = r * hardness.clamp(0.0, 1.0);
+    // Gentle per-segment exposure so dragging builds smoothly like a photographic dodge/burn brush.
+    let exposure = (strength.clamp(0.05, 1.0) * 0.28).min(0.45);
+    for y in bounds.y..bounds.y + bounds.h {
+        let py = y as f32 + 0.5;
+        let (left, right) = if dy.abs() > 0.001 {
+            let t0 = ((py - r - 1.0 - a[1]) / dy).clamp(0.0, 1.0);
+            let t1 = ((py + r + 1.0 - a[1]) / dy).clamp(0.0, 1.0);
+            let x0 = a[0] + dx * t0;
+            let x1 = a[0] + dx * t1;
+            (
+                ((x0.min(x1) - r - 1.0).floor().max(bounds.x as f32) as u32),
+                ((x0.max(x1) + r + 1.0).ceil().min((bounds.x + bounds.w) as f32) as u32),
+            )
+        } else {
+            (bounds.x, bounds.x + bounds.w)
+        };
+        for x in left..right {
+            let px = x as f32 + 0.5;
+            let py = y as f32 + 0.5;
+            let t = if length > 0.0 { ((px - a[0]) * dx + (py - a[1]) * dy) / length } else { 0.0 }
+                .clamp(0.0, 1.0);
+            let d = ((px - a[0] - t * dx).powi(2) + (py - a[1] - t * dy).powi(2)).sqrt();
+            let coverage = if d <= inner { 1.0 } else { ((r + 0.5 - d) / (r - inner + 0.5)).clamp(0.0, 1.0) };
+            if coverage > 0.0 {
+                let factor = coverage * exposure;
+                let p = im.get_pixel_mut(x, y);
+                if p[3] == 0 {
+                    continue;
+                }
+                for c in 0..3 {
+                    let v = p[c] as f32;
+                    let next = if burn { v * (1.0 - factor) } else { v + (255.0 - v) * factor };
+                    p[c] = next.round().clamp(0.0, 255.0) as u8;
+                }
             }
         }
     }
@@ -537,5 +594,17 @@ mod selection_tests {
             *transfer(&im, Crop { x: 0, y: 0, w: 1, h: 1 }, [2, 0], true).get_pixel(2, 0),
             Rgba([10, 20, 30, 255])
         );
+    }
+    #[test]
+    fn dodge_lightens_and_burn_darkens_preserving_alpha() {
+        let mut im = RgbaImage::from_pixel(16, 16, Rgba([100, 120, 140, 200]));
+        im.put_pixel(8, 8, Rgba([100, 120, 140, 0]));
+        dodge_burn(&mut im, [4.0, 4.0], [4.0, 4.0], 6.0, 1.0, 0.5, false);
+        assert!(im.get_pixel(4, 4)[0] > 100);
+        assert_eq!(im.get_pixel(4, 4)[3], 200);
+        dodge_burn(&mut im, [12.0, 12.0], [12.0, 12.0], 6.0, 1.0, 0.5, true);
+        assert!(im.get_pixel(12, 12)[0] < 100);
+        assert_eq!(im.get_pixel(12, 12)[3], 200);
+        assert_eq!(*im.get_pixel(8, 8), Rgba([100, 120, 140, 0]));
     }
 }

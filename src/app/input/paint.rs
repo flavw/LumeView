@@ -102,7 +102,7 @@ impl App {
         let PaintFrame { sx, sy, pointer, .. } = *frame;
         if let Some(p) = pointer {
             if !(self.edits.editor.start.is_some()
-                && self.edits.editor.tool == paint::Tool::Brush
+                && matches!(self.edits.editor.tool, paint::Tool::Brush | paint::Tool::Dodge | paint::Tool::Burn)
                 && ctx.input(|i| i.modifiers.shift))
             {
                 self.edits.editor.cursor(ui.painter(), p, sx, sy);
@@ -110,7 +110,12 @@ impl App {
         }
         if matches!(
             self.edits.editor.tool,
-            paint::Tool::Brush | paint::Tool::Heal | paint::Tool::Remove | paint::Tool::Clone
+            paint::Tool::Brush
+                | paint::Tool::Heal
+                | paint::Tool::Remove
+                | paint::Tool::Clone
+                | paint::Tool::Dodge
+                | paint::Tool::Burn
         ) {
             ctx.set_cursor_icon(egui::CursorIcon::None);
         } else {
@@ -267,7 +272,10 @@ impl App {
         self.edits.editor.start = Some(point);
         self.edits.editor.last = Some(point);
         self.edits.editor.path = vec![point];
-        if matches!(self.edits.editor.tool, paint::Tool::Brush | paint::Tool::Clone) {
+        if matches!(
+            self.edits.editor.tool,
+            paint::Tool::Brush | paint::Tool::Clone | paint::Tool::Dodge | paint::Tool::Burn
+        ) {
             self.edits.editor.begin_brush(ctx, im);
             self.edits.editor.stroke(im, point, point);
         }
@@ -286,7 +294,9 @@ impl App {
             {
                 point = square_corner(start, point);
             }
-            if shift && self.edits.editor.tool == paint::Tool::Brush {
+            if shift
+                && matches!(self.edits.editor.tool, paint::Tool::Brush | paint::Tool::Dodge | paint::Tool::Burn)
+            {
                 let cursor = frame.screen_point(point);
                 self.edits.editor.cursor(ui.painter(), cursor, sx, sy);
             }
@@ -313,7 +323,7 @@ impl App {
             let snapped = paint::constrain([a.x, a.y], [p.x, p.y], true);
             screen_point = Pos2::new(snapped[0], snapped[1]);
         }
-        if shift && self.edits.editor.tool == paint::Tool::Brush {
+        if shift && matches!(self.edits.editor.tool, paint::Tool::Brush | paint::Tool::Dodge | paint::Tool::Burn) {
             let anchor = *self.edits.editor.constraint_anchor.get_or_insert_with(|| {
                 let last = self.edits.editor.last.unwrap_or(start);
                 let a = frame.screen_point(last);
@@ -330,7 +340,10 @@ impl App {
     fn extend_gesture(&mut self, im: &RgbaImage, point: [f32; 2]) {
         if let Some(last) = self.edits.editor.last {
             if point != last {
-                if matches!(self.edits.editor.tool, paint::Tool::Brush | paint::Tool::Clone) {
+                if matches!(
+            self.edits.editor.tool,
+            paint::Tool::Brush | paint::Tool::Clone | paint::Tool::Dodge | paint::Tool::Burn
+        ) {
                     self.edits.editor.stroke(im, last, point);
                 }
                 if matches!(self.edits.editor.tool, paint::Tool::Heal | paint::Tool::Remove) {
@@ -392,7 +405,10 @@ impl App {
     }
     /// Commits a brush or clone stroke, or renders the other tools off the UI thread.
     fn finish_gesture(&mut self, ctx: &egui::Context, im: Arc<RgbaImage>, start: [f32; 2], point: [f32; 2]) {
-        if matches!(self.edits.editor.tool, paint::Tool::Brush | paint::Tool::Clone) {
+        if matches!(
+            self.edits.editor.tool,
+            paint::Tool::Brush | paint::Tool::Clone | paint::Tool::Dodge | paint::Tool::Burn
+        ) {
             if let Some(pixels) = self.edits.editor.pixels.take() {
                 self.commit_paint(ctx, pixels);
             }

@@ -42,7 +42,7 @@ pub(crate) struct App {
     pub(crate) background: Background,
     pub(crate) loader: loader::Loader,
     pub(crate) tiles: tiles::Renderer,
-    pub(crate) logo: egui::TextureHandle,
+    pub(crate) logo: Option<egui::TextureHandle>,
     pub(crate) dialog_art: dialog_art::Cache,
     pub(crate) checker_texture: egui::TextureHandle,
     pub(crate) clipboard: Option<arboard::Clipboard>,
@@ -60,7 +60,7 @@ impl App {
     ) -> Self {
         let settings = Settings::load(cc.storage);
         i18n::set_language(settings.language);
-        ui_fonts::install(&cc.egui_ctx);
+        ui_fonts::ensure_for_language(&cc.egui_ctx, settings.language);
         platform::remember_parent(cc);
         cc.egui_ctx.set_theme(settings.theme.preference());
         let mut app = Self {
@@ -121,11 +121,7 @@ impl App {
                 egui::TextureOptions::NEAREST_REPEAT,
             ),
             dialog_art: dialog_art::Cache::default(),
-            logo: cc.egui_ctx.load_texture(
-                "lumeview-cat",
-                egui::ColorImage::from_rgba_unmultiplied([128, 128], &icons::cat_icon().rgba),
-                egui::TextureOptions::LINEAR,
-            ),
+            logo: None,
             document: Document::default(),
             chrome: Chrome {
                 fullscreen: cc.egui_ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)),
@@ -183,9 +179,19 @@ impl App {
     pub(crate) fn fail(&mut self, error: impl Into<Error>) {
         self.feedback.error = Some(error.into().user_message());
     }
+    pub(crate) fn logo(&mut self, ctx: &egui::Context) -> &egui::TextureHandle {
+        self.logo.get_or_insert_with(|| {
+            ctx.load_texture(
+                "lumeview-cat",
+                egui::ColorImage::from_rgba_unmultiplied([128, 128], &icons::cat_icon().rgba),
+                egui::TextureOptions::LINEAR,
+            )
+        })
+    }
     /// Sets the interface language, the egui theme and the visuals of the chosen theme.
     fn apply_language_and_theme(&self, ctx: &egui::Context) {
         i18n::set_language(self.settings.language);
+        ui_fonts::ensure_for_language(ctx, self.settings.language);
         ctx.set_theme(self.settings.theme.preference());
         let mut visuals =
             if ctx.theme() == egui::Theme::Light { egui::Visuals::light() } else { egui::Visuals::dark() };

@@ -29,6 +29,7 @@ mod search;
 mod settings;
 mod slideshow;
 mod tools;
+pub(crate) mod update;
 mod watermark;
 
 pub(crate) use batch::{Batch, BatchProfile};
@@ -51,6 +52,7 @@ pub(crate) use resize::Resize;
 pub(crate) use save_as::SaveAs;
 pub(crate) use slideshow::SlideshowDialog;
 pub(crate) use tools::{Capture, Ocr, PrintSetup};
+pub(crate) use update::{ReleaseInfo, UpdateCheck};
 pub(crate) use watermark::Watermark;
 
 use super::{ui::widgets::dialog_header, App};
@@ -102,6 +104,7 @@ pub(crate) enum Dialog {
     Compare(Box<Compare>),
     Multipage(Multipage),
     Palette(Palette),
+    PaletteTooManyColors { no_selected: bool },
     Lossless(LosslessDialog),
     JpegText(Box<JpegText>),
     ExifDate(ExifDate),
@@ -111,6 +114,7 @@ pub(crate) enum Dialog {
     Ocr(Box<Ocr>),
     PrintSetup(Box<PrintSetup>),
     PageEditor(Box<PageEditor>),
+    UpdateCheck(UpdateCheck),
 }
 
 /// Whether a dialog stays open after the current frame.
@@ -151,7 +155,7 @@ impl Dialog {
             Dialog::Watermark(..) => "Insert watermark image",
             Dialog::Compare(..) => "Compare images",
             Dialog::Multipage(..) => "Create multipage document",
-            Dialog::Palette(..) => "Palette",
+            Dialog::Palette(..) | Dialog::PaletteTooManyColors { .. } => "Palette",
             Dialog::Lossless(..) => "Lossless JPEG operations",
             Dialog::JpegText(..) => "Comment and IPTC",
             Dialog::ExifDate(..) => "EXIF date and time",
@@ -161,6 +165,7 @@ impl Dialog {
             Dialog::Ocr(..) => "Recognize text (OCR)",
             Dialog::PrintSetup(..) => "Print",
             Dialog::PageEditor(..) => "Edit pages",
+            Dialog::UpdateCheck(..) => "Check for updates",
         }
     }
 
@@ -257,6 +262,7 @@ impl App {
                         | Dialog::FolderEnd { .. }
                         | Dialog::Unsaved(..)
                         | Dialog::CanvasSize(..)
+                        | Dialog::PaletteTooManyColors { .. }
                 ) {
                     ui.add_space(4.0);
                     ui.separator();
@@ -345,6 +351,9 @@ fn show_content(
         Dialog::Compare(state) => compare::show(app, ui, state),
         Dialog::Multipage(state) => multipage::show(app, ui, state),
         Dialog::Palette(state) => palette::show(app, ui, state),
+        Dialog::PaletteTooManyColors { no_selected } => {
+            confirmations::show_palette_too_many_colors(app, ui, no_selected)
+        }
         Dialog::Lossless(state) => jpeg_tools::show_lossless(app, ui, state),
         Dialog::JpegText(state) => jpeg_tools::show_text(app, ui, state),
         Dialog::ExifDate(state) => jpeg_tools::show_date(app, ui, state),
@@ -366,5 +375,6 @@ fn show_content(
         Dialog::Search(query) => search::show(app, ui, query),
         Dialog::Panorama(state) => panorama::show(app, ui, state),
         Dialog::Batch(state) => batch::show(app, ui, state),
+        Dialog::UpdateCheck(state) => update::show(ui, state),
     }
 }

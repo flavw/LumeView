@@ -1,12 +1,43 @@
-use std::{env, path::PathBuf, process::Command};
+use std::{collections::BTreeMap, env, fmt::Write as _, path::PathBuf, process::Command};
+
+const LANGUAGES: [&str; 14] =
+    ["pt", "es", "fr", "de", "it", "ja", "zh", "ru", "ko", "pl", "tr", "uk", "nl", "zh-TW"];
+
+fn generate_i18n_table(out: &PathBuf) {
+    println!("cargo:rerun-if-changed=src/i18n/translations.json");
+    let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let json_path = manifest_dir.join("src/i18n/translations.json");
+    let raw = std::fs::read_to_string(&json_path).expect("read src/i18n/translations.json");
+    let map: BTreeMap<String, BTreeMap<String, String>> =
+        serde_json::from_str(&raw).expect("parse src/i18n/translations.json");
+
+    let mut code = String::with_capacity(raw.len() + 4096);
+    code.push_str("const TABLE: &[(&str, [&str; 14])] = &[\n");
+    for (source, entry) in &map {
+        let _ = write!(code, "    ({source:?}, [");
+        for (i, lang) in LANGUAGES.iter().enumerate() {
+            if i > 0 {
+                code.push_str(", ");
+            }
+            let text = entry.get(*lang).map(String::as_str).unwrap_or("");
+            let _ = write!(code, "{text:?}");
+        }
+        code.push_str("]),\n");
+    }
+    code.push_str("];\n");
+    std::fs::write(out.join("i18n_table.rs"), code).expect("write i18n_table.rs");
+}
+
 fn main() {
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    generate_i18n_table(&out);
+
     println!("cargo:rerun-if-changed=assets/lumeview.ico");
     println!("cargo:rerun-if-changed=assets/lumeview-cbz.ico");
     println!("cargo:rerun-if-changed=assets/lumeview-image.ico");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let icon = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("assets/lumeview.ico");
     let comic_icon =
         PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("assets/lumeview-cbz.ico");

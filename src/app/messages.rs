@@ -57,6 +57,8 @@ pub(crate) enum Message {
     Watched(PathBuf),
     /// Watching the folder stopped.
     WatchEnded,
+    /// Result of an on-demand update check against GitHub Releases.
+    UpdateChecked(Result<Option<super::dialogs::ReleaseInfo>, String>),
 }
 
 impl App {
@@ -138,6 +140,16 @@ impl App {
             Message::Pages(_, Err(_)) => {}
             Message::Page(path, page, result) => self.on_page(ctx, path, page, result),
             Message::WatchEnded => {}
+            Message::UpdateChecked(result) => {
+                if matches!(self.feedback.dialog, Some(Dialog::UpdateCheck(..))) {
+                    let state = match result {
+                        Ok(Some(info)) => super::dialogs::UpdateCheck::Available(info),
+                        Ok(None) => super::dialogs::UpdateCheck::UpToDate(env!("CARGO_PKG_VERSION").to_owned()),
+                        Err(error) => super::dialogs::UpdateCheck::Failed(error),
+                    };
+                    self.feedback.dialog = Some(Dialog::UpdateCheck(state));
+                }
+            }
         }
     }
 

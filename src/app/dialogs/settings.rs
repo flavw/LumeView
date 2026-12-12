@@ -207,6 +207,14 @@ fn language(app: &mut App, ui: &mut egui::Ui) {
     ui.radio_value(&mut app.settings.language, Language::Spanish, "Español");
     ui.radio_value(&mut app.settings.language, Language::French, "Français");
     ui.radio_value(&mut app.settings.language, Language::Italian, "Italiano");
+    ui.radio_value(&mut app.settings.language, Language::Dutch, "Nederlands");
+    ui.radio_value(&mut app.settings.language, Language::Polish, "Polski");
     ui.radio_value(&mut app.settings.language, Language::Portuguese, "Português");
+    ui.radio_value(&mut app.settings.language, Language::Turkish, "Türkçe");
+    ui.radio_value(&mut app.settings.language, Language::Russian, "Русский");
+    ui.radio_value(&mut app.settings.language, Language::Ukrainian, "Українська");
     ui.radio_value(&mut app.settings.language, Language::Japanese, "日本語");
+    ui.radio_value(&mut app.settings.language, Language::Chinese, "简体中文");
+    ui.radio_value(&mut app.settings.language, Language::TraditionalChinese, "繁體中文");
+    ui.radio_value(&mut app.settings.language, Language::Korean, "한국어");
 }

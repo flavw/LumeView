@@ -1,17 +1,64 @@
 use crate::backend::{self, Error};
 use std::path::Path;
+fn gcd(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a.max(1)
+}
+
+fn format_aspect_and_mp(width: u32, height: u32) -> String {
+    let g = gcd(width, height);
+    let (rw, rh) = (width / g, height / g);
+    let decimal = f64::from(width) / f64::from(height.max(1));
+    let mp = (f64::from(width) * f64::from(height)) / 1_000_000.0;
+    if rw <= 32 && rh <= 32 {
+        format!("{rw}:{rh} ({decimal:.2}) · {mp:.2} MP")
+    } else {
+        format!("{decimal:.2}:1 · {mp:.2} MP")
+    }
+}
+
+fn format_file_size(bytes: u64) -> String {
+    if bytes >= 1_048_576 {
+        format!("{:.2} MiB ({bytes} bytes)", bytes as f64 / 1_048_576.0)
+    } else if bytes >= 1024 {
+        format!("{:.1} KiB ({bytes} bytes)", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} bytes")
+    }
+}
+
+fn push_ai_summary(rows: &mut Vec<(String, String)>, summary: &crate::generation::AiSummary) {
+    rows.push(("AI generation · positive".into(), summary.positive.clone().unwrap_or_default()));
+    rows.push(("AI generation · negative".into(), summary.negative.clone().unwrap_or_default()));
+    if let Some(model) = &summary.model {
+        rows.push(("AI generation · model".into(), model.clone()));
+    }
+    if !summary.loras.is_empty() {
+        rows.push(("AI generation · loras".into(), summary.loras.join(", ")));
+    }
+    if let Some(params) = summary.params_line() {
+        rows.push(("AI generation · params".into(), params));
+    }
+}
+
 pub fn information(path: Option<&Path>, pixels: &image::RgbaImage) -> backend::Result<Vec<(String, String)>> {
+    let (w, h) = pixels.dimensions();
     let mut rows = vec![
-        ("Dimensions".into(), format!("{} × {} px", pixels.width(), pixels.height())),
+        ("Dimensions".into(), format!("{w} × {h} px")),
+        ("Aspect ratio".into(), format_aspect_and_mp(w, h)),
         ("Transparency".into(), if pixels.pixels().any(|p| p[3] < 255) { "Yes" } else { "No" }.into()),
     ];
+    let mut summary_emitted = false;
     if let Some(path) = path {
         rows.insert(0, ("File".into(), path.display().to_string()));
         let meta = std::fs::metadata(path)?;
-        rows.push((
-            "Size".into(),
-            format!("{} bytes ({:.2} MiB)", meta.len(), meta.len() as f64 / 1048576.0),
-        ));
+        rows.push(("Size".into(), format_file_size(meta.len())));
+        if let Ok(modified) = meta.modified() {
+            let local: chrono::DateTime<chrono::Local> = modified.into();
+            rows.push(("Modified".into(), local.format("%Y-%m-%d %H:%M:%S").to_string()));
+        }
         let data = std::fs::read(path)?;
         let format = image::guess_format(&data).map(|f| format!("{f:?}")).unwrap_or_else(|_| {
             backend::command("magick")
@@ -28,6 +75,17 @@ pub fn information(path: Option<&Path>, pixels: &image::RgbaImage) -> backend::R
             rows.push(("JPEG quality (estimated)".into(), quality.to_string()));
         }
         for (key, text) in crate::generation::png_text(&data) {
+            if !summary_emitted {
+                let summary = match key.as_str() {
+                    "prompt" => crate::generation::comfyui_summary(&text),
+                    "parameters" => crate::generation::a1111_summary(&text),
+                    _ => None,
+                };
+                if let Some(summary) = summary {
+                    push_ai_summary(&mut rows, &summary);
+                    summary_emitted = true;
+                }
+            }
             let label = if matches!(key.as_str(), "parameters" | "prompt" | "workflow") {
                 format!("AI generation · {key}")
             } else {
@@ -37,18 +95,24 @@ pub fn information(path: Option<&Path>, pixels: &image::RgbaImage) -> backend::R
         }
         if let Some(exif) = crate::generation::exif_from_image(&data) {
             for field in exif.fields() {
-                rows.push((
-                    format!("EXIF · {}", field.tag),
-                    if field.tag == exif::Tag::UserComment {
-                        if let exif::Value::Undefined(bytes, _) | exif::Value::Byte(bytes) = &field.value {
-                            crate::generation::user_comment(bytes)
-                        } else {
-                            field.display_value().with_unit(&exif).to_string()
-                        }
+                let val = if field.tag == exif::Tag::UserComment {
+                    if let exif::Value::Undefined(bytes, _) | exif::Value::Byte(bytes) = &field.value {
+                        crate::generation::user_comment(bytes)
                     } else {
                         field.display_value().with_unit(&exif).to_string()
-                    },
-                ));
+                    }
+                } else {
+                    field.display_value().with_unit(&exif).to_string()
+                };
+                if field.tag == exif::Tag::UserComment && !summary_emitted {
+                    if let Some(summary) =
+                        crate::generation::comfyui_summary(&val).or_else(|| crate::generation::a1111_summary(&val))
+                    {
+                        push_ai_summary(&mut rows, &summary);
+                        summary_emitted = true;
+                    }
+                }
+                rows.push((format!("EXIF · {}", field.tag), val));
             }
         }
     } else {

@@ -24,7 +24,7 @@ When you choose Print, LumeView provides an image to the Windows printing system
 
 ## External links
 
-The GitHub link in About opens the project page in your browser when you click it. LumeView does not automatically check for updates or contact GitHub when About is opened. Browsing GitHub is subject to GitHub's privacy policy.
+The GitHub link in About opens the project page in your browser when you click it. LumeView never checks for updates automatically in the background; it only contacts GitHub Releases when you explicitly click Help → Check for updates. Browsing GitHub or downloading a release is subject to GitHub's privacy policy.
 
 ## Third-party services
 

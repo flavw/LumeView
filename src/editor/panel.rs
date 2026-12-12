@@ -70,6 +70,8 @@ impl Editor {
                                 (Tool::Remove, "Remove", 13),
                                 (Tool::Brush, "Brush", 0),
                                 (Tool::Clone, "Clone stamp", 7),
+                                (Tool::Dodge, "Dodge (lighten)", 14),
+                                (Tool::Burn, "Burn (darken)", 15),
                                 (Tool::Bucket, "Paint bucket", 1),
                                 (Tool::Text, "Text", 11),
                                 (Tool::Rectangle, "Rectangle", 3),
@@ -118,10 +120,17 @@ impl Editor {
                 }));
                 ui.add(egui::Slider::new(&mut self.diameter, 1.0..=512.0).logarithmic(true).suffix(" px"));
             }
-            if self.tool == Tool::Brush {
+            if matches!(self.tool, Tool::Brush | Tool::Dodge | Tool::Burn) {
                 ui.label(t("Hardness"));
                 ui.add(
                     egui::Slider::new(&mut self.hardness, 0.0..=1.0)
+                        .custom_formatter(|n, _| format!("{:.0}%", n * 100.0)),
+                );
+            }
+            if matches!(self.tool, Tool::Dodge | Tool::Burn) {
+                ui.label(t("Strength"));
+                ui.add(
+                    egui::Slider::new(&mut self.exposure, 0.05..=1.0)
                         .custom_formatter(|n, _| format!("{:.0}%", n * 100.0)),
                 );
             }
@@ -137,7 +146,15 @@ impl Editor {
                 });
             } else if !matches!(
                 self.tool,
-                Tool::Hand | Tool::Heal | Tool::Remove | Tool::Clone | Tool::Select | Tool::Crop | Tool::Text
+                Tool::Hand
+                    | Tool::Heal
+                    | Tool::Remove
+                    | Tool::Clone
+                    | Tool::Dodge
+                    | Tool::Burn
+                    | Tool::Select
+                    | Tool::Crop
+                    | Tool::Text
             ) {
                 let label = if self.tool == Tool::Eyedropper { String::new() } else { t("Color") };
                 preferences::color_swatch(ui, &label, &mut self.color);
@@ -257,6 +274,7 @@ fn tool_shortcut(tool: Tool) -> Option<&'static str> {
         Tool::Brush => Some("B"),
         Tool::Hand => Some("H"),
         Tool::Heal | Tool::Remove => Some("J / Shift+J"),
+        Tool::Dodge | Tool::Burn => Some("O / Shift+O"),
         Tool::Clone => Some("S"),
         Tool::Eyedropper => Some("I"),
         Tool::Bucket => Some("G"),

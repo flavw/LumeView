@@ -1,8 +1,10 @@
 //! The interface language and the translation of interface text. Text is written in English;
-//! `translations.json` maps each English text to its Portuguese, Spanish, French, German, Italian
-//! and Japanese versions.
+//! `translations.json` maps each English text to its translated versions and `build.rs` compiles
+//! it into a static lookup table so startup parses no JSON.
 
-use std::{cell::Cell, collections::HashMap, sync::OnceLock};
+use std::cell::Cell;
+
+include!(concat!(env!("OUT_DIR"), "/i18n_table.rs"));
 
 #[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Language {
@@ -14,6 +16,36 @@ pub enum Language {
     German,
     Italian,
     Japanese,
+    Chinese,
+    Russian,
+    Korean,
+    Polish,
+    Turkish,
+    Ukrainian,
+    Dutch,
+    TraditionalChinese,
+}
+
+impl Language {
+    const fn table_index(self) -> Option<usize> {
+        match self {
+            Self::English => None,
+            Self::Portuguese => Some(0),
+            Self::Spanish => Some(1),
+            Self::French => Some(2),
+            Self::German => Some(3),
+            Self::Italian => Some(4),
+            Self::Japanese => Some(5),
+            Self::Chinese => Some(6),
+            Self::Russian => Some(7),
+            Self::Korean => Some(8),
+            Self::Polish => Some(9),
+            Self::Turkish => Some(10),
+            Self::Ukrainian => Some(11),
+            Self::Dutch => Some(12),
+            Self::TraditionalChinese => Some(13),
+        }
+    }
 }
 
 thread_local! { static LANGUAGE: Cell<Language> = const { Cell::new(Language::English) }; }
@@ -22,13 +54,28 @@ pub fn set_language(language: Language) {
 }
 
 fn language_for_locale(locale: &str) -> Language {
-    match locale.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase().as_str() {
+    let lower = locale.to_ascii_lowercase();
+    let mut parts = lower.split(['-', '_', '.', '@']);
+    match parts.next().unwrap_or("") {
         "pt" => Language::Portuguese,
         "es" => Language::Spanish,
         "fr" => Language::French,
         "de" => Language::German,
         "it" => Language::Italian,
         "ja" => Language::Japanese,
+        "zh" => {
+            if parts.any(|p| matches!(p, "tw" | "hk" | "mo" | "hant")) {
+                Language::TraditionalChinese
+            } else {
+                Language::Chinese
+            }
+        }
+        "ru" => Language::Russian,
+        "ko" => Language::Korean,
+        "pl" => Language::Polish,
+        "tr" => Language::Turkish,
+        "uk" => Language::Ukrainian,
+        "nl" => Language::Dutch,
         _ => Language::English,
     }
 }
@@ -51,43 +98,32 @@ mod locale_tests {
         assert!(language_for_locale("ja-JP") == Language::Japanese);
         assert!(language_for_locale("de_AT") == Language::German);
         assert!(language_for_locale("de-DE") == Language::German);
-        assert!(language_for_locale("nl-NL") == Language::English);
+        assert!(language_for_locale("nl-NL") == Language::Dutch);
+        assert!(language_for_locale("sv-SE") == Language::English);
         assert!(language_for_locale("it_IT.UTF-8") == Language::Italian);
         assert!(language_for_locale("it-CH") == Language::Italian);
         assert!(language_for_locale("pt_BR.UTF-8") == Language::Portuguese);
         assert!(language_for_locale("fr_FR@euro") == Language::French);
+        assert!(language_for_locale("zh-CN") == Language::Chinese);
+        assert!(language_for_locale("zh_CN.UTF-8") == Language::Chinese);
+        assert!(language_for_locale("zh-Hans") == Language::Chinese);
+        assert!(language_for_locale("zh-TW") == Language::TraditionalChinese);
+        assert!(language_for_locale("zh-HK") == Language::TraditionalChinese);
+        assert!(language_for_locale("zh_TW.UTF-8") == Language::TraditionalChinese);
+        assert!(language_for_locale("zh-Hant") == Language::TraditionalChinese);
+        assert!(language_for_locale("ru-RU") == Language::Russian);
+        assert!(language_for_locale("ko-KR") == Language::Korean);
+        assert!(language_for_locale("pl-PL") == Language::Polish);
+        assert!(language_for_locale("tr-TR") == Language::Turkish);
+        assert!(language_for_locale("uk-UA") == Language::Ukrainian);
     }
 }
 
-/// The versions of one English text in the other languages.
-#[derive(serde::Deserialize)]
-struct Entry {
-    pt: String,
-    es: String,
-    fr: String,
-    de: String,
-    it: String,
-    ja: String,
-}
-
-/// `translations.json`, parsed on first use.
-fn table() -> &'static HashMap<String, Entry> {
-    static TABLE: OnceLock<HashMap<String, Entry>> = OnceLock::new();
-    TABLE.get_or_init(|| serde_json::from_str(include_str!("translations.json")).expect("Valid translations"))
-}
-
 /// `source` in `language`, if the table has `source`.
-fn translate(source: &str, language: Language) -> Option<&str> {
-    let entry = table().get(source)?;
-    Some(match language {
-        Language::English => source,
-        Language::Portuguese => &entry.pt,
-        Language::Spanish => &entry.es,
-        Language::French => &entry.fr,
-        Language::German => &entry.de,
-        Language::Italian => &entry.it,
-        Language::Japanese => &entry.ja,
-    })
+fn translate(source: &str, language: Language) -> Option<&'static str> {
+    let idx = language.table_index()?;
+    let row = TABLE.binary_search_by_key(&source, |&(key, _)| key).ok()?;
+    Some(TABLE[row].1[idx])
 }
 
 /// `text` in the current language. A trailing `...` or `…` is dropped. Text missing from the
@@ -106,12 +142,14 @@ pub fn t(text: &str) -> String {
 fn template(text: &str, language: Language) -> String {
     let part = |source| translate(source, language).unwrap_or(source);
     if let Some(rest) = text.strip_prefix("Export ") {
-        // "Export WebP (Qlt 80%)", "Export PNG (lossless)"; German and Japanese put the verb after
-        // its object.
+        // "Export WebP (Qlt 80%)", "Export PNG (lossless)"; German, Japanese, Korean and Turkish
+        // put the verb after its object.
         let rest = rest.replace("Qlt", part("Qlt")).replace("lossless", part("lossless"));
         return match language {
             Language::German => format!("{rest} exportieren"),
             Language::Japanese => format!("{rest}を書き出し"),
+            Language::Korean => format!("{rest} {}", part("Export")),
+            Language::Turkish => format!("{rest} dışa aktar"),
             _ => format!("{} {rest}", part("Export")),
         };
     }
@@ -178,7 +216,50 @@ mod tests {
         assert_eq!(t("File"), "ファイル");
         assert_eq!(t("Canvas Size"), "カンバスサイズ");
         assert_eq!(t("Export WebP (Qlt 80%)"), "WebP (品質 80%)を書き出し");
-        for language in [Language::German, Language::Japanese] {
+        set_language(Language::Chinese);
+        assert_eq!(t("File"), "文件");
+        assert_eq!(t("Canvas Size"), "画布大小");
+        assert_eq!(t("Export WebP (Qlt 80%)"), "导出 WebP (质量 80%)");
+        set_language(Language::Russian);
+        assert_eq!(t("File"), "Файл");
+        assert_eq!(t("Canvas Size"), "Размер холста");
+        assert_eq!(t("Export WebP (Qlt 80%)"), "Экспорт WebP (Кач. 80%)");
+        set_language(Language::Korean);
+        assert_eq!(t("File"), "파일");
+        assert_eq!(t("Canvas Size"), "캔버스 크기");
+        assert_eq!(t("Export WebP (Qlt 80%)"), "WebP (품질 80%) 내보내기");
+        set_language(Language::Polish);
+        assert_eq!(t("File"), "Plik");
+        assert_eq!(t("Canvas Size"), "Rozmiar płótna");
+        assert_eq!(t("Export WebP (Qlt 80%)"), "Eksportuj WebP (Jak. 80%)");
+        set_language(Language::Turkish);
+        assert_eq!(t("File"), "Dosya");
+        assert_eq!(t("Canvas Size"), "Tuval Boyutu");
+        assert_eq!(t("Export WebP (Qlt 80%)"), "WebP (Kal. 80%) dışa aktar");
+        set_language(Language::Ukrainian);
+        assert_eq!(t("File"), "Файл");
+        assert_eq!(t("Canvas Size"), "Розмір полотна");
+        assert_eq!(t("Export WebP (Qlt 80%)"), "Експорт WebP (Як. 80%)");
+        set_language(Language::Dutch);
+        assert_eq!(t("File"), "Bestand");
+        assert_eq!(t("Canvas Size"), "Canvasgrootte");
+        assert_eq!(t("Export WebP (Qlt 80%)"), "Exporteren WebP (Kwal. 80%)");
+        set_language(Language::TraditionalChinese);
+        assert_eq!(t("File"), "檔案");
+        assert_eq!(t("Canvas Size"), "畫布大小");
+        assert_eq!(t("Export WebP (Qlt 80%)"), "匯出 WebP (品質 80%)");
+        for language in [
+            Language::German,
+            Language::Japanese,
+            Language::Chinese,
+            Language::TraditionalChinese,
+            Language::Russian,
+            Language::Korean,
+            Language::Polish,
+            Language::Turkish,
+            Language::Ukrainian,
+            Language::Dutch,
+        ] {
             let saved = serde_json::to_string(&language).unwrap();
             assert!(serde_json::from_str::<Language>(&saved).unwrap() == language);
         }
@@ -197,6 +278,14 @@ mod tests {
             (Language::Spanish, "Imagen guardada: photo_crop.jpg"),
             (Language::French, "Image enregistrée: photo_crop.jpg"),
             (Language::Italian, "Immagine salvata: photo_crop.jpg"),
+            (Language::Chinese, "图像已保存: photo_crop.jpg"),
+            (Language::Russian, "Изображение сохранено: photo_crop.jpg"),
+            (Language::Korean, "이미지 저장됨: photo_crop.jpg"),
+            (Language::Polish, "Zapisano obraz: photo_crop.jpg"),
+            (Language::Turkish, "Görüntü kaydedildi: photo_crop.jpg"),
+            (Language::Ukrainian, "Зображення збережено: photo_crop.jpg"),
+            (Language::Dutch, "Afbeelding opgeslagen: photo_crop.jpg"),
+            (Language::TraditionalChinese, "影像已儲存: photo_crop.jpg"),
         ] {
             set_language(language);
             assert_eq!(t("Image saved: photo_crop.jpg"), expected);
@@ -214,6 +303,14 @@ mod tests {
             (Language::Spanish, "Convirtiendo 3/10"),
             (Language::French, "Conversion 3/10"),
             (Language::Italian, "Conversione 3/10"),
+            (Language::Chinese, "正在转换 3/10"),
+            (Language::Russian, "Преобразование 3/10"),
+            (Language::Korean, "변환 중 3/10"),
+            (Language::Polish, "Konwertowanie 3/10"),
+            (Language::Turkish, "Dönüştürülüyor 3/10"),
+            (Language::Ukrainian, "Перетворення 3/10"),
+            (Language::Dutch, "Converteren 3/10"),
+            (Language::TraditionalChinese, "正在轉換 3/10"),
         ] {
             set_language(language);
             assert_eq!(t("Converting 3/10"), expected);
@@ -239,6 +336,14 @@ mod tests {
                 ("de", Language::German),
                 ("it", Language::Italian),
                 ("ja", Language::Japanese),
+                ("zh", Language::Chinese),
+                ("ru", Language::Russian),
+                ("ko", Language::Korean),
+                ("pl", Language::Polish),
+                ("tr", Language::Turkish),
+                ("uk", Language::Ukrainian),
+                ("nl", Language::Dutch),
+                ("zh-TW", Language::TraditionalChinese),
             ] {
                 set_language(language);
                 let actual = t(source);
@@ -265,6 +370,8 @@ mod tests {
         "OK",
         "Zoom",
         "cm",
+        "EXIF",
+        "LoRAs",
     ];
 
     /// The string literal at the start of `code`, unescaped, and the bytes it spans.
@@ -368,8 +475,8 @@ mod tests {
     /// languages, or listed in [`SAME_IN_EVERY_LANGUAGE`].
     #[test]
     fn every_ui_string_has_all_languages() {
-        for (source, entry) in table() {
-            for text in [&entry.pt, &entry.es, &entry.fr, &entry.de, &entry.it, &entry.ja] {
+        for (source, entries) in TABLE {
+            for text in entries {
                 assert!(!text.is_empty(), "{source:?} has an empty translation");
             }
         }
@@ -409,6 +516,14 @@ mod tests {
                 Language::German,
                 Language::Italian,
                 Language::Japanese,
+                Language::Chinese,
+                Language::Russian,
+                Language::Korean,
+                Language::Polish,
+                Language::Turkish,
+                Language::Ukrainian,
+                Language::Dutch,
+                Language::TraditionalChinese,
             ]
             .into_iter()
             .map(|language| {

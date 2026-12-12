@@ -54,9 +54,22 @@ pub fn text_fonts() -> Vec<(String, PathBuf)> {
     ]
 }
 
-/// Fonts added after egui's built-in fonts as (file, face index); none on Windows.
+/// Fonts added after egui's built-in fonts as (file, face index): Windows Simplified Chinese,
+/// Traditional Chinese and Korean fonts so CJK interface text and metadata render without missing
+/// glyphs.
 pub fn fallback_ui_fonts() -> Vec<(PathBuf, u32)> {
-    Vec::new()
+    let root = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:/Windows".into())).join("Fonts");
+    let mut fonts = Vec::new();
+    for group in [
+        &["msyh.ttc", "simhei.ttf", "simsun.ttc"][..],
+        &["msjh.ttc", "mingliu.ttc"][..],
+        &["malgun.ttf", "gulim.ttc"][..],
+    ] {
+        if let Some(path) = group.iter().map(|file| root.join(file)).find(|path| path.is_file()) {
+            fonts.push((path, 0));
+        }
+    }
+    fonts
 }
 
 /// File dialogs are created without a parent window on Windows.
@@ -150,4 +163,10 @@ pub fn native_save_dialog(
     quality: u8,
 ) -> Option<crate::error::Result<Option<Choice>>> {
     Some(save_dialog::choose(path, format, quality))
+}
+
+/// Opens `path` in Windows Explorer.
+pub fn open_folder(path: &Path) -> crate::error::Result<()> {
+    Command::new("explorer.exe").arg(path).spawn()?;
+    Ok(())
 }

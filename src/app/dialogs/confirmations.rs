@@ -225,3 +225,50 @@ pub(super) fn show_delete(app: &mut App, ui: &mut egui::Ui, state: &mut Delete) 
     ui.small(t("Enter: confirm choice · Tab: switch · Esc: cancel"));
     outcome
 }
+
+/// Warns that the image has more than 256 colors and offers to open Reduce colors.
+pub(super) fn show_palette_too_many_colors(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    no_selected: &mut bool,
+) -> Outcome {
+    let ctx = &ui.ctx().clone();
+    let mut outcome = Outcome::Keep;
+    let (switch, enter) = ctx.input_mut(|i| {
+        (
+            i.consume_key(egui::Modifiers::NONE, Key::Tab)
+                || i.consume_key(egui::Modifiers::SHIFT, Key::Tab)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowRight),
+            i.consume_key(egui::Modifiers::NONE, Key::Enter),
+        )
+    });
+    if switch {
+        *no_selected = !*no_selected;
+    }
+    ui.set_width(440.0);
+    ui.label(
+        egui::RichText::new(t("The image has more than 256 colors: reduce its colors first."))
+            .strong(),
+    );
+    ui.label(t("Open Reduce colors now?"));
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let reduce = ui.button(t("Reduce colors"));
+        if !*no_selected {
+            reduce.request_focus();
+        }
+        if reduce.clicked() || (enter && !*no_selected) {
+            app.effect_dialog(crate::effects::Effect::ReduceColors { colors: 256, dither: true });
+            outcome = Outcome::Close;
+        }
+        let no = ui.button(t("No"));
+        if *no_selected {
+            no.request_focus();
+        }
+        if no.clicked() || (enter && *no_selected) {
+            outcome = Outcome::Close;
+        }
+    });
+    outcome
+}

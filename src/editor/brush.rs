@@ -28,7 +28,9 @@ impl Editor {
             )
         });
         self.suppress_context = false;
-        if !matches!(self.tool, Tool::Brush | Tool::Clone | Tool::Heal | Tool::Remove) || !focused {
+        if !matches!(self.tool, Tool::Brush | Tool::Clone | Tool::Heal | Tool::Remove | Tool::Dodge | Tool::Burn)
+            || !focused
+        {
             self.sizing = None;
             return false;
         }
@@ -43,9 +45,10 @@ impl Editor {
         self.suppress_context = true;
         if let Some(position) = position {
             let delta = position - anchor;
+            let has_hardness = matches!(self.tool, Tool::Brush | Tool::Dodge | Tool::Burn);
             if alt {
                 (self.diameter, self.hardness) =
-                    brush_adjustment(diameter, hardness, delta, scale_x, self.tool == Tool::Brush);
+                    brush_adjustment(diameter, hardness, delta, scale_x, has_hardness);
             }
             egui::Area::new(egui::Id::new("brush-adjustment"))
                 .order(egui::Order::Tooltip)
@@ -54,7 +57,7 @@ impl Editor {
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.label(format!("{}: {:.0} px", t("Size"), self.diameter));
-                        if self.tool == Tool::Brush {
+                        if has_hardness {
                             ui.label(format!("{}: {:.0}%", t("Hardness"), self.hardness * 100.0));
                         }
                     });
@@ -75,10 +78,17 @@ impl Editor {
     }
     pub fn stroke(&mut self, source: &RgbaImage, a: [f32; 2], b: [f32; 2]) {
         if let (Some(pixels), Some(texture)) = (&mut self.pixels, &mut self.texture) {
-            let bounds = if self.tool == Tool::Clone {
-                paint::clone_stamp(pixels, source, a, b, self.clone_offset.unwrap(), self.diameter, 1.0)
-            } else {
-                paint::brush(pixels, a, b, self.diameter, self.hardness, self.color)
+            let bounds = match self.tool {
+                Tool::Clone => {
+                    paint::clone_stamp(pixels, source, a, b, self.clone_offset.unwrap(), self.diameter, 1.0)
+                }
+                Tool::Dodge => {
+                    paint::dodge_burn(pixels, a, b, self.diameter, self.hardness, self.exposure, false)
+                }
+                Tool::Burn => {
+                    paint::dodge_burn(pixels, a, b, self.diameter, self.hardness, self.exposure, true)
+                }
+                _ => paint::brush(pixels, a, b, self.diameter, self.hardness, self.color),
             };
             if bounds.w == 0 || bounds.h == 0 {
                 return;
@@ -133,7 +143,7 @@ impl Editor {
         }
     }
     pub fn cursor(&self, painter: &egui::Painter, point: Pos2, sx: f32, sy: f32) {
-        if !matches!(self.tool, Tool::Brush | Tool::Heal | Tool::Remove | Tool::Clone) {
+        if !matches!(self.tool, Tool::Brush | Tool::Heal | Tool::Remove | Tool::Clone | Tool::Dodge | Tool::Burn) {
             return;
         }
         let radius = brush_radius(self.diameter, sx, sy);
