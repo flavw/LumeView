@@ -13,8 +13,8 @@ pub(crate) struct NewImage {
 }
 
 impl NewImage {
-    pub(crate) fn new(size: (u32, u32)) -> Self {
-        Self { width: size.0.to_string(), height: size.1.to_string(), color: [255; 3], transparent: false }
+    pub(crate) fn from_defaults(width: u32, height: u32, color: [u8; 3], transparent: bool) -> Self {
+        Self { width: width.to_string(), height: height.to_string(), color, transparent }
     }
     fn size(&self) -> Option<(u32, u32)> {
         let parse = |s: &str| s.trim().parse::<u32>().ok().filter(|n| (1..=30_000).contains(n));
@@ -28,6 +28,9 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, state: &mut NewImage) -> Ou
     ui.horizontal(|ui| {
         ui.label(t("Width"));
         ui.add(egui::TextEdit::singleline(&mut state.width).desired_width(80.0));
+        if ui.small_button("↔").on_hover_text(t("Swap")).clicked() {
+            std::mem::swap(&mut state.width, &mut state.height);
+        }
         ui.label(t("Height"));
         ui.add(egui::TextEdit::singleline(&mut state.height).desired_width(80.0));
         ui.label("px");
@@ -52,6 +55,12 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, state: &mut NewImage) -> Ou
         ui.horizontal(|ui| {
             ui.label(t("Background color"));
             ui.color_edit_button_srgb(&mut state.color);
+            for (label, preset) in [("White", [255, 255, 255]), ("Black", [0, 0, 0]), ("Gray", [128, 128, 128])]
+            {
+                if ui.small_button(t(label)).clicked() {
+                    state.color = preset;
+                }
+            }
         });
     }
     let size = state.size();
@@ -61,6 +70,12 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, state: &mut NewImage) -> Ou
     if ui.add_enabled(size.is_some(), egui::Button::new(t("Create"))).clicked() {
         if let Some((w, h)) = size {
             let [r, g, b] = state.color;
+            app.settings.new_image = crate::app::settings::NewImageDefaults {
+                width: w,
+                height: h,
+                color: state.color,
+                transparent: state.transparent,
+            };
             let color = if state.transparent { [0; 4] } else { [r, g, b, 255] };
             let ctx = ui.ctx().clone();
             if !app.confirm_abandon(PendingAction::NewImage(w, h, color)) {

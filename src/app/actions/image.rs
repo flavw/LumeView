@@ -41,11 +41,18 @@ impl App {
             taken,
         }
     }
-    /// Opens the New image dialog, defaulting to 1920×1080 when no image is open.
+    /// Opens the New image dialog, using the open image's size or the last chosen defaults.
     pub(crate) fn open_new_image_dialog(&mut self) {
-        let size = self.document.image.as_ref().map(|i| i.dimensions()).unwrap_or((1920, 1080));
-        self.feedback.dialog =
-            Some(crate::app::dialogs::Dialog::NewImage(crate::app::dialogs::NewImage::new(size)));
+        let defaults = self.settings.new_image;
+        let (w, h) = self
+            .document
+            .image
+            .as_ref()
+            .map(|i| i.dimensions())
+            .unwrap_or((defaults.width, defaults.height));
+        self.feedback.dialog = Some(crate::app::dialogs::Dialog::NewImage(
+            crate::app::dialogs::NewImage::from_defaults(w, h, defaults.color, defaults.transparent),
+        ));
     }
     /// Replaces the open image with an empty `w`×`h` one filled with `color`, unsaved and
     /// outside any folder.

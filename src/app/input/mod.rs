@@ -271,7 +271,7 @@ impl App {
             }
             Action::NewWindow => self.new_window(),
             Action::RandomImage => self.random_image(),
-            Action::Search => self.feedback.dialog = Some(Dialog::Search(String::new())),
+            Action::Search => self.feedback.dialog = Some(Dialog::Search(Default::default())),
             Action::Slideshow => {
                 self.toggle_slideshow();
             }

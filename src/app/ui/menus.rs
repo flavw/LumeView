@@ -261,7 +261,7 @@ impl App {
             self.feedback.dialog = Some(Dialog::Batch(Box::new(Batch::new(dest))));
         }
         if item(ui, "Find in folder", &shortcuts::label(Action::Search)) {
-            self.feedback.dialog = Some(Dialog::Search(String::new()));
+            self.feedback.dialog = Some(Dialog::Search(Default::default()));
         }
         ui.separator();
         if item(ui, "Move file", &shortcuts::label(Action::MoveFile)) {

@@ -121,11 +121,11 @@ pub(super) fn choose(
             dialog.SetFileTypeIndex(format_index(format))?;
             dialog.SetDefaultExtension(&HSTRING::from(format.ext()))?;
             dialog.SetTitle(&HSTRING::from(crate::i18n::t("Save image")))?;
-            let stem = path
-                .and_then(Path::file_stem)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(std::ffi::OsStr::new("LumeView"));
-            dialog.SetFileName(&HSTRING::from(format!("{}.{}", stem.to_string_lossy(), format.ext())))?;
+            let default_name = match path.and_then(Path::file_stem).filter(|s| !s.is_empty()) {
+                Some(stem) => format!("{}.{}", stem.to_string_lossy(), format.ext()),
+                None => format!("image-{}.{}", chrono::Local::now().format("%d-%m-%Y"), format.ext()),
+            };
+            dialog.SetFileName(&HSTRING::from(default_name))?;
             if let Some(parent) = path.and_then(Path::parent).filter(|p| p.is_dir()) {
                 let folder: IShellItem =
                     SHCreateItemFromParsingName(&HSTRING::from(parent.as_os_str()), None)?;

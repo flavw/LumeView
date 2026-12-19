@@ -164,6 +164,25 @@ pub(crate) struct Settings {
     /// Text drawn on each slide, with `$` placeholders.
     #[serde(skip_serializing_if = "is_default")]
     pub(crate) slide_text: String,
+    /// Last size and background chosen in the New image dialog.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(crate) new_image: NewImageDefaults,
+}
+
+/// Last size and background chosen in the New image dialog.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct NewImageDefaults {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) color: [u8; 3],
+    pub(crate) transparent: bool,
+}
+
+impl Default for NewImageDefaults {
+    fn default() -> Self {
+        Self { width: 1920, height: 1080, color: [255; 3], transparent: false }
+    }
 }
 
 /// How many recent files each list keeps.
@@ -283,6 +302,7 @@ impl Default for Settings {
             slide_text: String::new(),
             slide_transition: crate::slideshow::Transition::Fade,
             slide_music: None,
+            new_image: NewImageDefaults::default(),
         }
     }
 }

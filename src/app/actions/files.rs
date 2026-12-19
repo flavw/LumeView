@@ -263,10 +263,12 @@ impl App {
         if self.document.image.is_none() || self.background.busy {
             return None;
         }
-        let stem =
-            self.document.path.as_ref().and_then(|p| p.file_stem()).unwrap_or_default().to_string_lossy();
+        let name = match self.document.path.as_ref().and_then(|p| p.file_stem()).filter(|s| !s.is_empty()) {
+            Some(stem) => format!("{}-export.{}", stem.to_string_lossy(), format.ext()),
+            None => format!("image-{}.{}", chrono::Local::now().format("%d-%m-%Y"), format.ext()),
+        };
         let mut d = platform::file_dialog()
-            .set_file_name(format!("{stem}-export.{}", format.ext()))
+            .set_file_name(name)
             .add_filter(format.name(), &[format.ext()]);
         if let Some(parent) = self.document.path.as_ref().and_then(|p| p.parent()) {
             d = d.set_directory(parent);

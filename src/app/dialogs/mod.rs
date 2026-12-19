@@ -43,6 +43,7 @@ pub(crate) use go_to::{wildcard, GoTo};
 pub(crate) use jpeg_tools::{ExifDate, JpegText, LosslessDialog};
 pub(crate) use manual_ratio::ManualRatio;
 pub(crate) use multipage::Multipage;
+pub(crate) use search::Search;
 pub(crate) use new_image::NewImage;
 pub(crate) use page_editor::PageEditor;
 pub(crate) use palette::Palette;
@@ -94,7 +95,7 @@ pub(crate) enum Dialog {
     SaveAs(SaveAs),
     Dependencies,
     Settings,
-    Search(String),
+    Search(Search),
     Batch(Box<Batch>),
     CustomSelection(CustomSelection),
     Geometry(Box<Geometry>),
@@ -372,7 +373,7 @@ fn show_content(
         Dialog::Dependencies => dependencies::show(ui),
         Dialog::About => about::show(app, ui),
         Dialog::Help => help::show(ui, shortcuts_art),
-        Dialog::Search(query) => search::show(app, ui, query),
+        Dialog::Search(state) => search::show(app, ui, state),
         Dialog::Panorama(state) => panorama::show(app, ui, state),
         Dialog::Batch(state) => batch::show(app, ui, state),
         Dialog::UpdateCheck(state) => update::show(ui, state),
