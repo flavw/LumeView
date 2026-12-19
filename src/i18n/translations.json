@@ -9103,6 +9103,22 @@
     "nl": "Plakken",
     "zh-TW": "貼上"
   },
+  "Paste special": {
+    "pt": "Colar especial",
+    "es": "Pegado especial",
+    "fr": "Collage spécial",
+    "de": "Inhalte einfügen",
+    "it": "Incolla speciale",
+    "ja": "形式を選択して貼り付け",
+    "zh": "选择性粘贴",
+    "ru": "Специальная вставка",
+    "ko": "선택하여 붙여넣기",
+    "pl": "Wklej specjalnie",
+    "tr": "Özel yapıştır",
+    "uk": "Спеціальна вставка",
+    "nl": "Plakken speciaal",
+    "zh-TW": "選擇性貼上"
+  },
   "Paste as new image": {
     "pt": "Colar como nova imagem",
     "es": "Pegar como nueva imagen",
@@ -11422,6 +11438,22 @@
     "uk": "Лише виділення",
     "nl": "Alleen selectie",
     "zh-TW": "僅限選取範圍"
+  },
+  "Selection": {
+    "pt": "Seleção",
+    "es": "Selección",
+    "fr": "Sélection",
+    "de": "Auswahl",
+    "it": "Selezione",
+    "ja": "選択",
+    "zh": "选区",
+    "ru": "Выделение",
+    "ko": "선택",
+    "pl": "Zaznaczenie",
+    "tr": "Seçim",
+    "uk": "Виділення",
+    "nl": "Selectie",
+    "zh-TW": "選取範圍"
   },
   "Selection options": {
     "pt": "Opções de seleção",

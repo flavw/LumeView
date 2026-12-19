@@ -145,8 +145,7 @@ impl App {
             self.feedback.dialog = Some(Dialog::Capture(Default::default()));
         }
         if item(ui, "New image", &shortcuts::label(Action::NewImage)) {
-            self.feedback.dialog =
-                Some(Dialog::NewImage(crate::app::dialogs::NewImage::new(self.dimensions())));
+            self.open_new_image_dialog();
         }
         ui.separator();
         if item(ui, "Save image", &shortcuts::label(Action::Save)) {
@@ -261,6 +260,9 @@ impl App {
             let dest = self.document.path.as_ref().and_then(|p| p.parent()).unwrap_or(Path::new(".")).into();
             self.feedback.dialog = Some(Dialog::Batch(Box::new(Batch::new(dest))));
         }
+        if item(ui, "Find in folder", &shortcuts::label(Action::Search)) {
+            self.feedback.dialog = Some(Dialog::Search(String::new()));
+        }
         ui.separator();
         if item(ui, "Move file", &shortcuts::label(Action::MoveFile)) {
             self.move_file(false);
@@ -290,7 +292,7 @@ impl App {
             self.close_program(ctx);
         }
     }
-    /// The Edit menu: undo, clipboard, selection commands, search and preferences.
+    /// The Edit menu: undo, clipboard, selection commands and preferences.
     fn edit_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         use crate::selection::{Grid, Shape, Side};
         if item(ui, "Undo", &shortcuts::label(Action::Undo)) {
@@ -305,9 +307,6 @@ impl App {
             if item(ui, "Cut", &shortcuts::label(Action::Cut)) {
                 self.cut(ctx, false);
             }
-            if item(ui, "Cut area outside selection", "") {
-                self.cut(ctx, true);
-            }
         });
         if item(ui, "Copy image / selection", &shortcuts::label(Action::Copy)) {
             self.clipboard_copy();
@@ -315,23 +314,25 @@ impl App {
         if item(ui, "Paste as new image", &shortcuts::label(Action::Paste)) {
             self.clipboard_paste(ctx);
         }
-        ui.add_enabled_ui(selected, |ui| {
-            if item(ui, "Paste into selection", "") {
-                self.paste_into_selection(ctx);
-            }
-        });
-        ui.add_enabled_ui(self.document.image.is_some(), |ui| {
-            ui.menu_button(t("Paste beside the image"), |ui| {
-                for (label, side) in [
-                    ("On the left", Side::Left),
-                    ("On the right", Side::Right),
-                    ("Above", Side::Top),
-                    ("Below", Side::Bottom),
-                ] {
-                    if item(ui, label, "") {
-                        self.paste_beside(ctx, side);
-                    }
+        ui.menu_button(t("Paste special"), |ui| {
+            ui.add_enabled_ui(selected, |ui| {
+                if item(ui, "Paste into selection", "") {
+                    self.paste_into_selection(ctx);
                 }
+            });
+            ui.add_enabled_ui(self.document.image.is_some(), |ui| {
+                ui.menu_button(t("Paste beside the image"), |ui| {
+                    for (label, side) in [
+                        ("On the left", Side::Left),
+                        ("On the right", Side::Right),
+                        ("Above", Side::Top),
+                        ("Below", Side::Bottom),
+                    ] {
+                        if item(ui, label, "") {
+                            self.paste_beside(ctx, side);
+                        }
+                    }
+                });
             });
         });
         ui.separator();
@@ -339,14 +340,20 @@ impl App {
             let (w, h) = self.dimensions();
             self.edits.selection = Some(Crop { x: 0, y: 0, w, h });
         }
-        if item(ui, "Create custom selection", &shortcuts::label(Action::CustomSelection)) {
-            self.custom_selection_dialog();
-        }
-        if item(ui, "Cancel selection", &shortcuts::label(Action::Cancel)) {
-            self.edits.selection = None;
-            self.edits.lossless = false;
-        }
-        ui.menu_button(t("Selection options"), |ui| {
+        ui.menu_button(t("Selection"), |ui| {
+            if item(ui, "Create custom selection", &shortcuts::label(Action::CustomSelection)) {
+                self.custom_selection_dialog();
+            }
+            if item(ui, "Cancel selection", &shortcuts::label(Action::Cancel)) {
+                self.edits.selection = None;
+                self.edits.lossless = false;
+            }
+            ui.add_enabled_ui(selected, |ui| {
+                if item(ui, "Cut area outside selection", "") {
+                    self.cut(ctx, true);
+                }
+            });
+            ui.separator();
             ui.add_enabled_ui(
                 self.edits.last_selection.is_some() && self.edits.selection.is_none(),
                 |ui| {
@@ -398,9 +405,6 @@ impl App {
                         Some(Dialog::Watermark(Box::new(crate::app::dialogs::Watermark::new(image))));
                 }
             }
-            if item(ui, "Highlight with a color", "") {
-                self.effect_dialog(effects::Effect::ColorOverlay { color: [0; 3], opacity: 0.0 });
-            }
         });
         ui.separator();
         ui.add_enabled_ui(selected, |ui| {
@@ -436,9 +440,6 @@ impl App {
             }
         });
         ui.separator();
-        if item(ui, "Find in folder", &shortcuts::label(Action::Search)) {
-            self.feedback.dialog = Some(Dialog::Search(String::new()));
-        }
         if item(ui, "Preferences", &shortcuts::label(Action::Preferences)) {
             self.feedback.dialog = Some(Dialog::Settings);
         }
@@ -630,6 +631,7 @@ impl App {
                 "Transparency",
                 Effect::Transparency { by_color: true, color: [0; 3], tolerance: 0, opacity: 100.0 },
             ),
+            ("Highlight with a color", Effect::ColorOverlay { color: [0; 3], opacity: 0.0 }),
         ] {
             if item(ui, label, "") {
                 self.effect_dialog(effect);

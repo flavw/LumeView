@@ -32,11 +32,14 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, state: &mut NewImage) -> Ou
         ui.add(egui::TextEdit::singleline(&mut state.height).desired_width(80.0));
         ui.label("px");
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (label, w, h) in [
+            ("800 × 600", 800, 600),
+            ("1024 × 768", 1024, 768),
             ("1280 × 720", 1280, 720),
             ("1920 × 1080", 1920, 1080),
             ("1080 × 1080", 1080, 1080),
+            ("1080 × 1920", 1080, 1920),
             ("3840 × 2160", 3840, 2160),
         ] {
             if ui.small_button(label).clicked() {

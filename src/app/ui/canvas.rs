@@ -691,6 +691,9 @@ impl App {
                         if ui.button(t("Paste as new image")).clicked() {
                             self.clipboard_paste(ctx);
                         }
+                        if ui.button(t("New image")).clicked() {
+                            self.open_new_image_dialog();
+                        }
                     });
                     ui.add_space(12.0);
                     let hint = if self.file_drop {

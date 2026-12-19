@@ -233,7 +233,7 @@ pub fn scale(mode: Fit, image: (u32, u32), view: (f32, f32), zoom: f32) -> (f32,
 pub const EXTRA_EXTENSIONS: &[&str] = &[
     "psd", "psb", "xcf", "tga", "dds", "exr", "hdr", "jp2", "j2k", "qoi", "pcx", "pict", "pct", "pbm", "pgm",
     "ppm", "pnm", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "raf", "orf", "rw2", "srw", "pef", "wmf",
-    "emf", "pdf", "eps", "ps", "ai", "dcx",
+    "emf", "eps", "ps", "ai", "dcx",
 ];
 
 pub fn supported(path: &Path) -> bool {
@@ -523,6 +523,20 @@ mod sort_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pdf_files_are_ignored_in_folders() {
+        assert!(!supported(Path::new("document.pdf")));
+        assert!(!supported(Path::new("DOCUMENT.PDF")));
+
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        let doc = dir.path().join("document.pdf");
+        std::fs::write(&photo, b"").unwrap();
+        std::fs::write(&doc, b"").unwrap();
+
+        let files = folder_files(&photo, Sort::default());
+        assert_eq!(files, vec![photo]);
+    }
     #[test]
     fn windows_shift_delete_cut_is_permanent_delete_only() {
         assert!(shift_delete_cut(true, false, false));

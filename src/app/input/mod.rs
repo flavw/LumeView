@@ -176,8 +176,11 @@ impl App {
             return;
         }
         // Keep navigation responsive, but never edit the previously displayed file
-        // while a different file is being decoded.
-        if self.document.loading.is_some() && !runs_while_loading(action) {
+        // while a different file is being decoded. Key repeats of navigation wait so
+        // held keys show every image instead of superseding decodes in a loop.
+        if self.document.loading.is_some()
+            && (!runs_while_loading(action) || (repeat && waits_when_repeating(action)))
+        {
             return;
         }
         match action {
@@ -260,10 +263,7 @@ impl App {
                     self.feedback.dialog = Some(Dialog::GoTo(GoTo { number: String::new(), focus: true }));
                 }
             }
-            Action::NewImage => {
-                self.feedback.dialog =
-                    Some(Dialog::NewImage(crate::app::dialogs::NewImage::new(self.dimensions())))
-            }
+            Action::NewImage => self.open_new_image_dialog(),
             Action::Resize => self.resize_dialog(),
             Action::Save => self.save_original(),
             Action::LosslessCrop => {
@@ -498,6 +498,19 @@ impl App {
 /// Actions that run while a background job is busy.
 fn runs_while_busy(action: Action) -> bool {
     matches!(action, Action::Cancel | Action::Confirm | Action::ToggleFullscreen | Action::ToggleArtTitle)
+}
+
+/// Navigation actions whose key repeats wait for the current decode to finish.
+fn waits_when_repeating(action: Action) -> bool {
+    matches!(
+        action,
+        Action::Arrow(..)
+            | Action::NextImage
+            | Action::PreviousImage
+            | Action::SkipForward
+            | Action::SkipBack
+            | Action::Jump(_)
+    )
 }
 
 /// Actions that run while another file is being decoded: navigation, reload, open, help and the
@@ -753,5 +766,17 @@ mod tests {
                 Action::ToggleArtTitle,
             ]
         );
+    }
+
+    #[test]
+    fn navigation_repeats_wait_for_the_current_decode() {
+        assert!(waits_when_repeating(Action::NextImage));
+        assert!(waits_when_repeating(Action::PreviousImage));
+        assert!(waits_when_repeating(Action::SkipForward));
+        assert!(waits_when_repeating(Action::SkipBack));
+        assert!(waits_when_repeating(Action::Arrow(Key::ArrowRight, egui::Modifiers::NONE)));
+        assert!(waits_when_repeating(Action::Jump(10)));
+        assert!(!waits_when_repeating(Action::Reload));
+        assert!(!waits_when_repeating(Action::ToggleFullscreen));
     }
 }
