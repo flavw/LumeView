@@ -11,6 +11,7 @@ Available for **64-bit Windows**:
 - **Microsoft Store:** [Install from the Microsoft Store](https://apps.microsoft.com/detail/9n0wr4v1nxkf)
 - **EXE installer:** Download **LumeView-Setup.exe** from the [latest release](https://github.com/flavw/LumeView/releases/latest)
 - **Portable ZIP:** Download **Windows x64 ZIP** from the [latest release](https://github.com/flavw/LumeView/releases/latest), extract it, and run `LumeView/lumeview.exe` (keep the `tools` folder beside it). See [manual installation](docs/manual-installation.md).
+- **Linux:** Maintained by **Kalirhan** at [github.com/darklenre/LumeView](https://github.com/darklenre/LumeView) ([releases](https://github.com/darklenre/LumeView/releases/latest)).
 
 ## Features
 
