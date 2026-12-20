@@ -19,6 +19,8 @@ pub(crate) struct Compare {
     right: Option<(PathBuf, Side)>,
     /// The per-pixel difference, amplified, once computed.
     difference: Option<Side>,
+    /// Cached `(PSNR dB, SSIM)` over the overlapping region.
+    metrics: Option<(f64, f64)>,
     show_difference: bool,
     /// Screen points per image pixel; `None` fits the larger image.
     zoom: Option<f32>,
@@ -32,6 +34,7 @@ impl Compare {
             left: Side { pixels: image, texture: None },
             right: None,
             difference: None,
+            metrics: None,
             show_difference: false,
             zoom: None,
             offset: Vec2::ZERO,
@@ -48,6 +51,68 @@ pub fn difference(a: &RgbaImage, b: &RgbaImage) -> RgbaImage {
         let d = |c: usize| (u16::from(p[c].abs_diff(q[c])) * 4).min(255) as u8;
         image::Rgba([d(0), d(1), d(2), 255])
     })
+}
+
+/// Computes `(PSNR in dB, SSIM)` over the overlapping region of `a` and `b`.
+/// Identical overlaps return `PSNR = f64::INFINITY` and `SSIM = 1.0`.
+pub fn psnr_ssim(a: &RgbaImage, b: &RgbaImage) -> (f64, f64) {
+    let (w, h) = (a.width().min(b.width()), a.height().min(b.height()));
+    let n = u64::from(w) * u64::from(h);
+    if n == 0 {
+        return (0.0, 0.0);
+    }
+    let mut mse_sum = 0.0f64;
+    for y in 0..h {
+        for x in 0..w {
+            let (p, q) = (a.get_pixel(x, y), b.get_pixel(x, y));
+            for c in 0..3 {
+                let d = f64::from(p[c]) - f64::from(q[c]);
+                mse_sum += d * d;
+            }
+        }
+    }
+    let mse = mse_sum / (n as f64 * 3.0);
+    let psnr = if mse == 0.0 { f64::INFINITY } else { 10.0 * (255.0_f64 * 255.0 / mse).log10() };
+    let luma = |p: &image::Rgba<u8>| {
+        0.299 * f64::from(p[0]) + 0.587 * f64::from(p[1]) + 0.114 * f64::from(p[2])
+    };
+    const C1: f64 = (0.01 * 255.0) * (0.01 * 255.0);
+    const C2: f64 = (0.03 * 255.0) * (0.03 * 255.0);
+    let block = 8u32.min(w).min(h);
+    let mut ssim_sum = 0.0f64;
+    let mut blocks = 0u64;
+    let mut by = 0u32;
+    while by + block <= h {
+        let mut bx = 0u32;
+        while bx + block <= w {
+            let count = f64::from(block * block);
+            let (mut sx, mut sy, mut sxx, mut syy, mut sxy) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            for y in by..(by + block) {
+                for x in bx..(bx + block) {
+                    let vx = luma(a.get_pixel(x, y));
+                    let vy = luma(b.get_pixel(x, y));
+                    sx += vx;
+                    sy += vy;
+                    sxx += vx * vx;
+                    syy += vy * vy;
+                    sxy += vx * vy;
+                }
+            }
+            let mx = sx / count;
+            let my = sy / count;
+            let var_x = (sxx / count - mx * mx).max(0.0);
+            let var_y = (syy / count - my * my).max(0.0);
+            let cov = sxy / count - mx * my;
+            let num = (2.0 * mx * my + C1) * (2.0 * cov + C2);
+            let den = (mx * mx + my * my + C1) * (var_x + var_y + C2);
+            ssim_sum += num / den;
+            blocks += 1;
+            bx += block;
+        }
+        by += block;
+    }
+    let ssim = if blocks == 0 { 1.0 } else { ssim_sum / blocks as f64 };
+    (psnr, ssim)
 }
 
 fn texture(ctx: &egui::Context, name: &str, side: &mut Side) -> egui::TextureId {
@@ -75,6 +140,7 @@ fn load_right(app: &mut App, state: &mut Compare, path: PathBuf) {
     match backend::load(&path) {
         Ok(loaded) => {
             state.difference = None;
+            state.metrics = Some(psnr_ssim(&state.left.pixels, &loaded.pixels));
             state.right = Some((path, Side { pixels: loaded.pixels, texture: None }));
         }
         Err(error) => app.fail(error),
@@ -197,6 +263,11 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, state: &mut Compare) -> Out
                 path.file_name().unwrap_or_default().to_string_lossy(),
                 describe(&side.pixels)
             ));
+            if let Some((psnr, ssim)) = state.metrics {
+                ui.separator();
+                let psnr_text = if psnr.is_infinite() { "∞".to_owned() } else { format!("{psnr:.2}") };
+                ui.label(format!("PSNR: {psnr_text} dB · SSIM: {ssim:.4}"));
+            }
         }
     });
     Outcome::Keep
@@ -213,5 +284,18 @@ mod tests {
         let d = difference(&a, &b);
         assert_eq!(d.dimensions(), (2, 2));
         assert_eq!(d.get_pixel(1, 1).0, [8, 0, 255, 255]);
+    }
+
+    #[test]
+    fn psnr_ssim_reports_identical_and_different() {
+        let a = RgbaImage::from_pixel(16, 16, image::Rgba([100, 120, 140, 255]));
+        let (psnr, ssim) = psnr_ssim(&a, &a);
+        assert!(psnr.is_infinite());
+        assert!((ssim - 1.0).abs() < 1e-6);
+
+        let b = RgbaImage::from_pixel(16, 16, image::Rgba([120, 140, 160, 255]));
+        let (psnr, ssim) = psnr_ssim(&a, &b);
+        assert!((psnr - 22.11).abs() < 0.1, "got {psnr}");
+        assert!(ssim < 1.0 && ssim > 0.5, "got {ssim}");
     }
 }

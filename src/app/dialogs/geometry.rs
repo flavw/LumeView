@@ -19,6 +19,7 @@ pub(crate) enum Operation {
     Mask { shape: MaskShape, radius: f32 },
     Shadow { offset: (i32, i32), softness: f32, color: [u8; 4], background: [u8; 4] },
     Tile { columns: u32, rows: u32, spacing: u32, background: [u8; 4] },
+    Perspective { corners: [(f32, f32); 4], background: [u8; 4] },
 }
 
 const WHITE: [u8; 4] = [255, 255, 255, 255];
@@ -30,6 +31,7 @@ pub(crate) const FRAME: usize = 2;
 pub(crate) const MASK: usize = 3;
 pub(crate) const SHADOW: usize = 4;
 pub(crate) const TILE: usize = 5;
+pub(crate) const PERSPECTIVE: usize = 6;
 
 impl Operation {
     /// Every operation with its default settings, in the order of the dialog's list.
@@ -50,6 +52,10 @@ impl Operation {
             Operation::Mask { shape: MaskShape::RoundedCorners, radius: 0.1 },
             Operation::Shadow { offset: (12, 12), softness: 8.0, color: [0, 0, 0, 160], background: WHITE },
             Operation::Tile { columns: 3, rows: 2, spacing: 0, background: WHITE },
+            Operation::Perspective {
+                corners: [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+                background: WHITE,
+            },
         ]
     }
     fn name(&self) -> String {
@@ -60,6 +66,7 @@ impl Operation {
             Operation::Mask { .. } => t("Shape and rounded corners"),
             Operation::Shadow { .. } => t("Drop shadow"),
             Operation::Tile { .. } => t("Create tiled image"),
+            Operation::Perspective { .. } => t("Perspective"),
         }
     }
     pub(crate) fn apply(&self, image: &RgbaImage) -> RgbaImage {
@@ -73,6 +80,9 @@ impl Operation {
             }
             Operation::Tile { columns, rows, spacing, background } => {
                 geometry::tile(image, columns, rows, spacing, background)
+            }
+            Operation::Perspective { corners, background } => {
+                geometry::perspective(image, corners, background)
             }
         }
     }
@@ -97,7 +107,7 @@ impl Operation {
         op
     }
     /// The settings controls; true when one changed.
-    fn controls(&mut self, ui: &mut egui::Ui, straighten: &mut bool) -> bool {
+    fn controls(&mut self, ui: &mut egui::Ui, straighten: &mut bool, thumbnail: &RgbaImage) -> bool {
         let mut changed = false;
         match self {
             Operation::Rotate(rotation) => {
@@ -112,9 +122,15 @@ impl Operation {
                 changed |= ui.checkbox(&mut rotation.keep_size, t("Keep the original size")).changed();
                 changed |= ui.checkbox(&mut rotation.smooth, t("Smooth (antialiasing)")).changed();
                 changed |= background(ui, &mut rotation.background);
-                if ui.button(t("Straighten by drawing a line")).clicked() {
-                    *straighten = true;
-                }
+                ui.horizontal(|ui| {
+                    if ui.button(t("Straighten by drawing a line")).clicked() {
+                        *straighten = true;
+                    }
+                    if ui.button(t("Auto-deskew")).clicked() {
+                        rotation.degrees = geometry::deskew_angle(thumbnail);
+                        changed = true;
+                    }
+                });
             }
             Operation::Skew { x, y, background: color } => {
                 changed |=
@@ -189,6 +205,27 @@ impl Operation {
                     ui.add(egui::Slider::new(spacing, 0..=200).suffix(" px").text(t("Spacing"))).changed();
                 changed |= background(ui, color);
             }
+            Operation::Perspective { corners, background: color } => {
+                for (index, label) in
+                    ["Top left", "Top right", "Bottom right", "Bottom left"].into_iter().enumerate()
+                {
+                    ui.horizontal(|ui| {
+                        ui.label(t(label));
+                        let (mut px, mut py) = (corners[index].0 * 100.0, corners[index].1 * 100.0);
+                        let dx = ui.add(egui::DragValue::new(&mut px).range(0.0..=100.0).speed(0.5).suffix("%"));
+                        let dy = ui.add(egui::DragValue::new(&mut py).range(0.0..=100.0).speed(0.5).suffix("%"));
+                        if dx.changed() || dy.changed() {
+                            corners[index] = (px / 100.0, py / 100.0);
+                            changed = true;
+                        }
+                    });
+                }
+                if ui.button(t("Reset")).clicked() {
+                    *corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+                    changed = true;
+                }
+                changed |= background(ui, color);
+            }
         }
         changed
     }
@@ -251,7 +288,7 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, state: &mut Geometry) -> Ou
         });
     ui.add_space(4.0);
     let mut straighten = false;
-    changed |= state.catalog[state.selected].controls(ui, &mut straighten);
+    changed |= state.catalog[state.selected].controls(ui, &mut straighten, &state.thumbnail);
     if straighten {
         app.edits.geometry = state.catalog.clone();
         app.start_straighten();
@@ -301,5 +338,6 @@ mod tests {
         assert!(matches!(catalog[MASK], Operation::Mask { .. }));
         assert!(matches!(catalog[SHADOW], Operation::Shadow { .. }));
         assert!(matches!(catalog[TILE], Operation::Tile { .. }));
+        assert!(matches!(catalog[PERSPECTIVE], Operation::Perspective { .. }));
     }
 }

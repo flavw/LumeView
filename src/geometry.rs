@@ -312,6 +312,141 @@ pub fn watermark(
     result
 }
 
+/// Solves an 8×8 linear system `A x = b` using Gaussian elimination with partial pivoting.
+fn solve_8x8(mut a: [[f64; 8]; 8], mut b: [f64; 8]) -> Option<[f64; 8]> {
+    for col in 0..8 {
+        let mut pivot_row = col;
+        let mut best = a[col][col].abs();
+        for (r, row) in a.iter().enumerate().skip(col + 1) {
+            let v = row[col].abs();
+            if v > best {
+                best = v;
+                pivot_row = r;
+            }
+        }
+        if best < 1e-12 {
+            return None;
+        }
+        a.swap(col, pivot_row);
+        b.swap(col, pivot_row);
+        let pivot = a[col][col];
+        for r in (col + 1)..8 {
+            let factor = a[r][col] / pivot;
+            for c in col..8 {
+                a[r][c] -= factor * a[col][c];
+            }
+            b[r] -= factor * b[col];
+        }
+    }
+    let mut x = [0.0f64; 8];
+    for r in (0..8).rev() {
+        let mut sum = b[r];
+        for c in (r + 1)..8 {
+            sum -= a[r][c] * x[c];
+        }
+        x[r] = sum / a[r][r];
+    }
+    Some(x)
+}
+
+/// Warps the quadrilateral given by normalized `corners` (`[TL, TR, BR, BL]` in `0.0..=1.0`) to
+/// fill the output image. Returns a copy of `image` if the quadrilateral is degenerate.
+pub fn perspective(image: &RgbaImage, corners: [(f32, f32); 4], background: [u8; 4]) -> RgbaImage {
+    let (w, h) = image.dimensions();
+    if w == 0 || h == 0 {
+        return image.clone();
+    }
+    let wf = w as f64;
+    let hf = h as f64;
+    let src: [(f64, f64); 4] = corners.map(|(x, y)| (f64::from(x) * wf, f64::from(y) * hf));
+    let dst: [(f64, f64); 4] = [(0.0, 0.0), (wf, 0.0), (wf, hf), (0.0, hf)];
+    let mut a = [[0.0f64; 8]; 8];
+    let mut b = [0.0f64; 8];
+    for i in 0..4 {
+        let (dx, dy) = dst[i];
+        let (sx, sy) = src[i];
+        a[2 * i] = [dx, dy, 1.0, 0.0, 0.0, 0.0, -dx * sx, -dy * sx];
+        b[2 * i] = sx;
+        a[2 * i + 1] = [0.0, 0.0, 0.0, dx, dy, 1.0, -dx * sy, -dy * sy];
+        b[2 * i + 1] = sy;
+    }
+    let Some(h_mat) = solve_8x8(a, b) else {
+        return image.clone();
+    };
+    banded(w, h, |x, y| {
+        let (dx, dy) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+        let denom = h_mat[6] * dx + h_mat[7] * dy + 1.0;
+        if denom.abs() < 1e-8 {
+            return background;
+        }
+        let sx = (h_mat[0] * dx + h_mat[1] * dy + h_mat[2]) / denom - 0.5;
+        let sy = (h_mat[3] * dx + h_mat[4] * dy + h_mat[5]) / denom - 0.5;
+        sample(image, sx as f32, sy as f32, true).unwrap_or(background)
+    })
+}
+
+/// Estimates the clockwise rotation angle (in `[-15°, 15°]`) needed to straighten horizontal
+/// text or lines by maximizing horizontal projection variance on a downscaled binary mask.
+pub fn deskew_angle(image: &RgbaImage) -> f32 {
+    let small = crate::pixels::fit_within(image, 360, 360);
+    let (w, h) = small.dimensions();
+    if w < 8 || h < 8 {
+        return 0.0;
+    }
+    let luma: Vec<f32> = small
+        .pixels()
+        .map(|p| 0.299 * f32::from(p[0]) + 0.587 * f32::from(p[1]) + 0.114 * f32::from(p[2]))
+        .collect();
+    let mean = luma.iter().copied().sum::<f32>() / luma.len() as f32;
+    let dark: Vec<bool> = luma.iter().map(|&v| v < mean * 0.9).collect();
+    let score = |degrees: f32| -> f64 {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+        let bins = (h as usize) * 2;
+        let offset = bins as f32 / 2.0;
+        let mut hist = vec![0u32; bins];
+        for y in 0..h {
+            let dy = y as f32 - cy;
+            for x in 0..w {
+                if !dark[(y * w + x) as usize] {
+                    continue;
+                }
+                let dx = x as f32 - cx;
+                let ry = (sin * dx + cos * dy + offset).round() as isize;
+                if ry >= 0 && (ry as usize) < bins {
+                    hist[ry as usize] += 1;
+                }
+            }
+        }
+        let n = hist.len() as f64;
+        let avg = hist.iter().map(|&v| f64::from(v)).sum::<f64>() / n;
+        hist.iter().map(|&v| (f64::from(v) - avg).powi(2)).sum::<f64>() / n
+    };
+    let mut best_angle = 0.0f32;
+    let mut best_score = score(0.0);
+    let mut deg = -15.0f32;
+    while deg <= 15.0 {
+        let s = score(deg);
+        if s > best_score {
+            best_score = s;
+            best_angle = deg;
+        }
+        deg += 0.5;
+    }
+    let start = (best_angle - 0.5).max(-15.0);
+    let end = (best_angle + 0.5).min(15.0);
+    let mut fine = start;
+    while fine <= end {
+        let s = score(fine);
+        if s > best_score {
+            best_score = s;
+            best_angle = fine;
+        }
+        fine += 0.1;
+    }
+    (best_angle * 10.0).round() / 10.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,5 +575,29 @@ mod tests {
         assert_eq!(shadowed.get_pixel(4, 4).0, [200, 0, 0, 255]);
         assert!(shadowed.get_pixel(15, 15)[0] < 128, "shadow below and right");
         assert_eq!(shadowed.get_pixel(0, 21).0, [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn perspective_identity_matches_input() {
+        let image = numbered(16, 12);
+        let identity = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        assert_eq!(perspective(&image, identity, [0; 4]), image);
+    }
+
+    #[test]
+    fn deskew_detects_tilted_horizontal_lines() {
+        let mut base = RgbaImage::from_pixel(120, 80, Rgba([255, 255, 255, 255]));
+        for y in (10..70).step_by(12) {
+            for x in 10..110 {
+                base.put_pixel(x, y, Rgba([0, 0, 0, 255]));
+                base.put_pixel(x, y + 1, Rgba([0, 0, 0, 255]));
+            }
+        }
+        let tilted = rotate(
+            &base,
+            Rotation { degrees: -5.0, keep_size: false, smooth: true, background: [255, 255, 255, 255] },
+        );
+        let correction = deskew_angle(&tilted);
+        assert!((correction - 5.0).abs() <= 1.0, "expected ~5.0°, got {correction}°");
     }
 }

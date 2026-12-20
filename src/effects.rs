@@ -179,7 +179,13 @@ pub enum Effect {
         contrast: f32,
     },
     Saturation(f32),
+    Hue(f32),
     Temperature(f32),
+    Threshold(u8),
+    AdaptiveThreshold {
+        radius: u8,
+        bias: f32,
+    },
     Posterize(u8),
     ReduceColors {
         colors: u16,
@@ -206,7 +212,15 @@ pub enum Effect {
     },
     Sharpen(u8),
     Blur(f32),
+    MotionBlur {
+        distance: u8,
+        angle: f32,
+    },
     Median(u8),
+    Vignette {
+        strength: f32,
+        radius: f32,
+    },
     Emboss,
     Edges,
     OilPaint(u8),
@@ -228,11 +242,14 @@ pub fn catalog() -> Vec<Effect> {
         Effect::Curves(Curves::default()),
         Effect::BrightnessContrast { brightness: 0.0, contrast: 0.0 },
         Effect::Saturation(100.0),
+        Effect::Hue(0.0),
         Effect::Temperature(0.0),
         Effect::AutoLevels,
         Effect::Grayscale,
         Effect::Sepia,
         Effect::Negative,
+        Effect::Threshold(128),
+        Effect::AdaptiveThreshold { radius: 8, bias: 6.0 },
         Effect::InvertChannel(Channel::Red),
         Effect::SwapChannels(SWAPS[0].0),
         Effect::ShowChannel(Channel::Red),
@@ -244,7 +261,9 @@ pub fn catalog() -> Vec<Effect> {
         Effect::ColorOverlay { color: [255, 230, 0], opacity: 40.0 },
         Effect::Sharpen(30),
         Effect::Blur(2.0),
+        Effect::MotionBlur { distance: 8, angle: 0.0 },
         Effect::Median(1),
+        Effect::Vignette { strength: 50.0, radius: 0.45 },
         Effect::Emboss,
         Effect::Edges,
         Effect::OilPaint(3),
@@ -280,7 +299,10 @@ impl Effect {
             Effect::Curves(_) => t("Curves"),
             Effect::BrightnessContrast { .. } => t("Brightness and contrast"),
             Effect::Saturation(_) => t("Saturation"),
+            Effect::Hue(_) => t("Hue"),
             Effect::Temperature(_) => t("Warm or cool tones"),
+            Effect::Threshold(_) => t("Threshold"),
+            Effect::AdaptiveThreshold { .. } => t("Adaptive threshold"),
             Effect::Posterize(_) => t("Posterize"),
             Effect::ReduceColors { .. } => t("Reduce colors"),
             Effect::ReplaceColor { .. } => t("Replace color"),
@@ -289,7 +311,9 @@ impl Effect {
             Effect::ColorOverlay { .. } => t("Highlight with a color"),
             Effect::Sharpen(_) => t("Sharpen"),
             Effect::Blur(_) => t("Blur"),
+            Effect::MotionBlur { .. } => t("Motion blur"),
             Effect::Median(_) => t("Median filter (noise reduction)"),
+            Effect::Vignette { .. } => t("Vignette"),
             Effect::Emboss => t("Emboss"),
             Effect::Edges => t("Edge detection"),
             Effect::OilPaint(_) => t("Oil paint"),
@@ -308,6 +332,8 @@ impl Effect {
             self,
             Effect::Sharpen(_)
                 | Effect::Blur(_)
+                | Effect::MotionBlur { .. }
+                | Effect::AdaptiveThreshold { .. }
                 | Effect::Median(_)
                 | Effect::Emboss
                 | Effect::Edges
@@ -346,9 +372,20 @@ impl Effect {
                 changed |=
                     ui.add(egui::Slider::new(value, 0.0..=200.0).suffix("%").text(t("Saturation"))).changed();
             }
+            Effect::Hue(degrees) => {
+                changed |=
+                    ui.add(egui::Slider::new(degrees, -180.0..=180.0).suffix("°").text(t("Hue"))).changed();
+            }
             Effect::Temperature(value) => {
                 changed |= slider(ui, value, -100.0..=100.0, "Temperature");
                 ui.small(t("Negative: cool · Positive: warm"));
+            }
+            Effect::Threshold(level) => {
+                changed |= ui.add(egui::Slider::new(level, 0..=255).text(t("Threshold"))).changed();
+            }
+            Effect::AdaptiveThreshold { radius, bias } => {
+                changed |= ui.add(egui::Slider::new(radius, 1..=25).text(t("Radius"))).changed();
+                changed |= slider(ui, bias, -50.0..=50.0, "Bias");
             }
             Effect::Posterize(levels) => {
                 changed |= ui.add(egui::Slider::new(levels, 2..=32).text(t("Levels per channel"))).changed();
@@ -420,8 +457,19 @@ impl Effect {
                 changed |= ui.add(egui::Slider::new(amount, 1..=99).text(t("Amount"))).changed();
             }
             Effect::Blur(sigma) => changed |= slider(ui, sigma, 0.5..=30.0, "Radius"),
+            Effect::MotionBlur { distance, angle } => {
+                changed |=
+                    ui.add(egui::Slider::new(distance, 1..=50).suffix(" px").text(t("Distance"))).changed();
+                changed |=
+                    ui.add(egui::Slider::new(angle, -180.0..=180.0).suffix("°").text(t("Angle"))).changed();
+            }
             Effect::Median(radius) | Effect::OilPaint(radius) => {
                 changed |= ui.add(egui::Slider::new(radius, 1..=6).text(t("Radius"))).changed();
+            }
+            Effect::Vignette { strength, radius } => {
+                changed |=
+                    ui.add(egui::Slider::new(strength, 0.0..=100.0).suffix("%").text(t("Strength"))).changed();
+                changed |= slider(ui, radius, 0.1..=0.95, "Radius");
             }
             Effect::Explosion(amount) => {
                 changed |= ui.add(egui::Slider::new(amount, 1..=50).text(t("Amount"))).changed();
@@ -457,7 +505,10 @@ pub fn apply(source: &RgbaImage, effect: Effect) -> RgbaImage {
         Effect::ReduceColors { colors, dither } => colors::reduce_colors(source, colors, dither),
         Effect::Sharpen(amount) => filters::sharpen(source, amount),
         Effect::Blur(sigma) => filters::blur(source, sigma),
+        Effect::MotionBlur { distance, angle } => filters::motion_blur(source, distance, angle),
+        Effect::AdaptiveThreshold { radius, bias } => filters::adaptive_threshold(source, radius, bias),
         Effect::Median(radius) => filters::median(source, radius),
+        Effect::Vignette { strength, radius } => filters::vignette(source, strength, radius),
         Effect::Emboss => filters::emboss(source),
         Effect::Edges => filters::edges(source),
         Effect::OilPaint(radius) => filters::oil_paint(source, radius),
@@ -553,7 +604,43 @@ fn point(effect: Effect, [r, g, b, a]: [f32; 4]) -> [f32; 4] {
             let gray = luminance(r, g, b);
             rgb([r, g, b].map(|v| gray + (v - gray) * amount / 100.0))
         }
+        Effect::Hue(degrees) => {
+            let (rf, gf, bf) = (r / 255.0, g / 255.0, b / 255.0);
+            let max = rf.max(gf).max(bf);
+            let min = rf.min(gf).min(bf);
+            let delta = max - min;
+            if delta <= 1e-6 {
+                [r, g, b, a]
+            } else {
+                let l = (max + min) * 0.5;
+                let s = if l > 0.5 { delta / (2.0 - max - min) } else { delta / (max + min) };
+                let mut h = if (max - rf).abs() <= 1e-6 {
+                    ((gf - bf) / delta).rem_euclid(6.0)
+                } else if (max - gf).abs() <= 1e-6 {
+                    (bf - rf) / delta + 2.0
+                } else {
+                    (rf - gf) / delta + 4.0
+                };
+                h = (h * 60.0 + degrees).rem_euclid(360.0) / 60.0;
+                let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+                let x = c * (1.0 - (h.rem_euclid(2.0) - 1.0).abs());
+                let m = l - c * 0.5;
+                let (r1, g1, b1) = match h.floor() as i32 {
+                    0 => (c, x, 0.0),
+                    1 => (x, c, 0.0),
+                    2 => (0.0, c, x),
+                    3 => (0.0, x, c),
+                    4 => (x, 0.0, c),
+                    _ => (c, 0.0, x),
+                };
+                rgb([(r1 + m) * 255.0, (g1 + m) * 255.0, (b1 + m) * 255.0])
+            }
+        }
         Effect::Temperature(amount) => rgb([r + amount * 0.6, g + amount * 0.1, b - amount * 0.6]),
+        Effect::Threshold(level) => {
+            let value = if luminance(r, g, b) >= f32::from(level) { 255.0 } else { 0.0 };
+            rgb([value; 3])
+        }
         Effect::Posterize(levels) => {
             let steps = f32::from(levels.clamp(2, 32) - 1);
             rgb([r, g, b].map(|v| (v * steps / 255.0).round() * 255.0 / steps))

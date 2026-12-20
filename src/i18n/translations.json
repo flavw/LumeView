@@ -479,6 +479,22 @@
     "nl": "Werkelijke indeling",
     "zh-TW": "實際格式"
   },
+  "Adaptive threshold": {
+    "pt": "Limiar adaptativo",
+    "es": "Umbral adaptativo",
+    "fr": "Seuil adaptatif",
+    "de": "Adaptiver Schwellenwert",
+    "it": "Soglia adattiva",
+    "ja": "適応的しきい値",
+    "zh": "自适应阈值",
+    "ru": "Адаптивный порог",
+    "ko": "적응형 임계값",
+    "pl": "Próg adaptacyjny",
+    "tr": "Uyarlanabilir eşik",
+    "uk": "Адаптивний поріг",
+    "nl": "Adaptieve drempel",
+    "zh-TW": "自適應閾值"
+  },
   "Add a folder": {
     "pt": "Adicionar uma pasta",
     "es": "Añadir una carpeta",
@@ -863,6 +879,22 @@
     "nl": "Anker",
     "zh-TW": "定位點"
   },
+  "Angle": {
+    "pt": "Ângulo",
+    "es": "Ángulo",
+    "fr": "Angle",
+    "de": "Winkel",
+    "it": "Angolo",
+    "ja": "角度",
+    "zh": "角度",
+    "ru": "Угол",
+    "ko": "각도",
+    "pl": "Kąt",
+    "tr": "Açı",
+    "uk": "Кут",
+    "nl": "Hoek",
+    "zh-TW": "角度"
+  },
   "Angle (clockwise)": {
     "pt": "Ângulo (sentido horário)",
     "es": "Ángulo (sentido horario)",
@@ -1119,6 +1151,22 @@
     "nl": "Kleuren automatisch aanpassen",
     "zh-TW": "自動調整色彩"
   },
+  "Auto-deskew": {
+    "pt": "Endireitar automático",
+    "es": "Enderezar automático",
+    "fr": "Redressement auto",
+    "de": "Automatisch ausrichten",
+    "it": "Raddrizza automaticamente",
+    "ja": "自動傾き補正",
+    "zh": "自动纠偏",
+    "ru": "Автовыравнивание",
+    "ko": "자동 기울기 보정",
+    "pl": "Autoprostowanie",
+    "tr": "Otomatik hizala",
+    "uk": "Автовирівнювання",
+    "nl": "Automatisch rechtzetten",
+    "zh-TW": "自動校正傾斜"
+  },
   "Automatic": {
     "pt": "Automática",
     "es": "Automática",
@@ -1326,6 +1374,22 @@
     "uk": "Знизу",
     "nl": "Onder",
     "zh-TW": "下方"
+  },
+  "Bias": {
+    "pt": "Compensação",
+    "es": "Sesgo",
+    "fr": "Décalage",
+    "de": "Versatz",
+    "it": "Scostamento",
+    "ja": "オフセット",
+    "zh": "偏移",
+    "ru": "Смещение",
+    "ko": "편차",
+    "pl": "Przesunięcie",
+    "tr": "Sapma",
+    "uk": "Зсув",
+    "nl": "Offset",
+    "zh-TW": "偏移"
   },
   "Bicubic": {
     "pt": "Bicúbico",
@@ -1550,6 +1614,38 @@
     "uk": "Знизу",
     "nl": "Onderkant",
     "zh-TW": "下"
+  },
+  "Bottom left": {
+    "pt": "Inferior esquerdo",
+    "es": "Inferior izquierda",
+    "fr": "En bas à gauche",
+    "de": "Unten links",
+    "it": "In basso a sinistra",
+    "ja": "左下",
+    "zh": "左下",
+    "ru": "Снизу слева",
+    "ko": "왼쪽 아래",
+    "pl": "Lewy dolny",
+    "tr": "Sol alt",
+    "uk": "Знизу ліворуч",
+    "nl": "Linksonder",
+    "zh-TW": "左下"
+  },
+  "Bottom right": {
+    "pt": "Inferior direito",
+    "es": "Inferior derecha",
+    "fr": "En bas à droite",
+    "de": "Unten rechts",
+    "it": "In basso a destra",
+    "ja": "右下",
+    "zh": "右下",
+    "ru": "Снизу справа",
+    "ko": "오른쪽 아래",
+    "pl": "Prawy dolny",
+    "tr": "Sağ alt",
+    "uk": "Знизу праворуч",
+    "nl": "Rechtsonder",
+    "zh-TW": "右下"
   },
   "Box": {
     "pt": "Caixa",
@@ -3615,6 +3711,22 @@
     "nl": "Bestemming",
     "zh-TW": "目標位置"
   },
+  "Destination already exists.": {
+    "pt": "O destino já existe.",
+    "es": "El destino ya existe.",
+    "fr": "La destination existe déjà.",
+    "de": "Ziel existiert bereits.",
+    "it": "La destinazione esiste già.",
+    "ja": "保存先はすでに存在します。",
+    "zh": "目标文件已存在。",
+    "ru": "Файл назначения уже существует.",
+    "ko": "대상 파일이 이미 있습니다.",
+    "pl": "Plik docelowy już istnieje.",
+    "tr": "Hedef zaten mevcut.",
+    "uk": "Файл призначення вже існує.",
+    "nl": "Doel bestaat al.",
+    "zh-TW": "目標檔案已存在。"
+  },
   "Dimensions": {
     "pt": "Dimensões",
     "es": "Dimensiones",
@@ -3662,6 +3774,22 @@
     "uk": "Відхилити зміни",
     "nl": "Wijzigingen verwerpen",
     "zh-TW": "捨棄變更"
+  },
+  "Distance": {
+    "pt": "Distância",
+    "es": "Distancia",
+    "fr": "Distance",
+    "de": "Abstand",
+    "it": "Distanza",
+    "ja": "距離",
+    "zh": "距离",
+    "ru": "Расстояние",
+    "ko": "거리",
+    "pl": "Odległość",
+    "tr": "Mesafe",
+    "uk": "Відстань",
+    "nl": "Afstand",
+    "zh-TW": "距離"
   },
   "Dodge (lighten)": {
     "pt": "Clarear (Dodge)",
@@ -5679,6 +5807,22 @@
     "nl": "Horizontale verschuiving",
     "zh-TW": "水平位移"
   },
+  "Hue": {
+    "pt": "Matiz",
+    "es": "Tono",
+    "fr": "Teinte",
+    "de": "Farbton",
+    "it": "Tonalità",
+    "ja": "色相",
+    "zh": "色相",
+    "ru": "Оттенок",
+    "ko": "색조",
+    "pl": "Odcień",
+    "tr": "Ton",
+    "uk": "Відтінок",
+    "nl": "Tint",
+    "zh-TW": "色相"
+  },
   "Icons are reduced to at most 256 × 256 pixels.": {
     "pt": "Os ícones são reduzidos a no máximo 256 × 256 pixels.",
     "es": "Los iconos se reducen a 256 × 256 píxeles como máximo.",
@@ -7567,6 +7711,22 @@
     "nl": "Gewijzigd",
     "zh-TW": "修改時間"
   },
+  "Motion blur": {
+    "pt": "Desfoque de movimento",
+    "es": "Desenfoque de movimiento",
+    "fr": "Flou de mouvement",
+    "de": "Bewegungsunschärfe",
+    "it": "Sfocatura movimento",
+    "ja": "モーションブラー",
+    "zh": "动态模糊",
+    "ru": "Размытие в движении",
+    "ko": "모션 블러",
+    "pl": "Rozmycie w ruchu",
+    "tr": "Hareket bulanıklığı",
+    "uk": "Розмиття в русі",
+    "nl": "Bewegingsonscherpte",
+    "zh-TW": "動態模糊"
+  },
   "Move / copy file": {
     "pt": "Mover / copiar arquivo",
     "es": "Mover / copiar archivo",
@@ -9103,22 +9263,6 @@
     "nl": "Plakken",
     "zh-TW": "貼上"
   },
-  "Paste special": {
-    "pt": "Colar especial",
-    "es": "Pegado especial",
-    "fr": "Collage spécial",
-    "de": "Inhalte einfügen",
-    "it": "Incolla speciale",
-    "ja": "形式を選択して貼り付け",
-    "zh": "选择性粘贴",
-    "ru": "Специальная вставка",
-    "ko": "선택하여 붙여넣기",
-    "pl": "Wklej specjalnie",
-    "tr": "Özel yapıştır",
-    "uk": "Спеціальна вставка",
-    "nl": "Plakken speciaal",
-    "zh-TW": "選擇性貼上"
-  },
   "Paste as new image": {
     "pt": "Colar como nova imagem",
     "es": "Pegar como nueva imagen",
@@ -9182,6 +9326,22 @@
     "uk": "Вставити у виділення",
     "nl": "Plakken in selectie",
     "zh-TW": "貼上至選取範圍"
+  },
+  "Paste special": {
+    "pt": "Colar especial",
+    "es": "Pegado especial",
+    "fr": "Collage spécial",
+    "de": "Inhalte einfügen",
+    "it": "Incolla speciale",
+    "ja": "形式を選択して貼り付け",
+    "zh": "选择性粘贴",
+    "ru": "Специальная вставка",
+    "ko": "선택하여 붙여넣기",
+    "pl": "Wklej specjalnie",
+    "tr": "Özel yapıştır",
+    "uk": "Спеціальна вставка",
+    "nl": "Plakken speciaal",
+    "zh-TW": "選擇性貼上"
   },
   "Path copied.": {
     "pt": "Caminho copiado.",
@@ -9358,6 +9518,22 @@
     "uk": "Видалити цей файл назавжди?",
     "nl": "Dit bestand definitief verwijderen?",
     "zh-TW": "確定要永久刪除此檔案嗎？"
+  },
+  "Perspective": {
+    "pt": "Perspectiva",
+    "es": "Perspectiva",
+    "fr": "Perspective",
+    "de": "Perspektive",
+    "it": "Prospettiva",
+    "ja": "遠近補正",
+    "zh": "透视校正",
+    "ru": "Перспектива",
+    "ko": "원근 보정",
+    "pl": "Perspektywa",
+    "tr": "Perspektif",
+    "uk": "Перспектива",
+    "nl": "Perspectief",
+    "zh-TW": "透視校正"
   },
   "Pixelize": {
     "pt": "Pixelizar",
@@ -11407,6 +11583,22 @@
     "nl": "Selecteer eerst de ogen en pas daarna rode-ogenreductie toe.",
     "zh-TW": "請先選取眼睛區域，再套用消除紅眼。"
   },
+  "Selection": {
+    "pt": "Seleção",
+    "es": "Selección",
+    "fr": "Sélection",
+    "de": "Auswahl",
+    "it": "Selezione",
+    "ja": "選択",
+    "zh": "选区",
+    "ru": "Выделение",
+    "ko": "선택",
+    "pl": "Zaznaczenie",
+    "tr": "Seçim",
+    "uk": "Виділення",
+    "nl": "Selectie",
+    "zh-TW": "選取範圍"
+  },
   "Selection grid": {
     "pt": "Grade da seleção",
     "es": "Cuadrícula de la selección",
@@ -11438,22 +11630,6 @@
     "uk": "Лише виділення",
     "nl": "Alleen selectie",
     "zh-TW": "僅限選取範圍"
-  },
-  "Selection": {
-    "pt": "Seleção",
-    "es": "Selección",
-    "fr": "Sélection",
-    "de": "Auswahl",
-    "it": "Selezione",
-    "ja": "選択",
-    "zh": "选区",
-    "ru": "Выделение",
-    "ko": "선택",
-    "pl": "Zaznaczenie",
-    "tr": "Seçim",
-    "uk": "Виділення",
-    "nl": "Selectie",
-    "zh-TW": "選取範圍"
   },
   "Selection options": {
     "pt": "Opções de seleção",
@@ -13375,6 +13551,22 @@
     "nl": "Deze naam is gereserveerd door Windows.",
     "zh-TW": "此名稱為 Windows 系統保留名稱。"
   },
+  "Threshold": {
+    "pt": "Limiar",
+    "es": "Umbral",
+    "fr": "Seuil",
+    "de": "Schwellenwert",
+    "it": "Soglia",
+    "ja": "しきい値",
+    "zh": "阈值",
+    "ru": "Порог",
+    "ko": "임계값",
+    "pl": "Próg",
+    "tr": "Eşik",
+    "uk": "Поріг",
+    "nl": "Drempel",
+    "zh-TW": "閾值"
+  },
   "Tilt-shift (miniature)": {
     "pt": "Tilt-shift (miniatura)",
     "es": "Tilt-shift (miniatura)",
@@ -13550,6 +13742,38 @@
     "uk": "Зверху (Y)",
     "nl": "Boven (Y)",
     "zh-TW": "上 (Y)"
+  },
+  "Top left": {
+    "pt": "Superior esquerdo",
+    "es": "Superior izquierda",
+    "fr": "En haut à gauche",
+    "de": "Oben links",
+    "it": "In alto a sinistra",
+    "ja": "左上",
+    "zh": "左上",
+    "ru": "Сверху слева",
+    "ko": "왼쪽 위",
+    "pl": "Lewy górny",
+    "tr": "Sol üst",
+    "uk": "Зверху ліворуч",
+    "nl": "Linksboven",
+    "zh-TW": "左上"
+  },
+  "Top right": {
+    "pt": "Superior direito",
+    "es": "Superior derecha",
+    "fr": "En haut à droite",
+    "de": "Oben rechts",
+    "it": "In alto a destra",
+    "ja": "右上",
+    "zh": "右上",
+    "ru": "Сверху справа",
+    "ko": "오른쪽 위",
+    "pl": "Prawy górny",
+    "tr": "Sağ üst",
+    "uk": "Зверху праворуч",
+    "nl": "Rechtsboven",
+    "zh-TW": "右上"
   },
   "Transform": {
     "pt": "Transformar",
@@ -14174,6 +14398,22 @@
     "uk": "Перегляд",
     "nl": "Weergave",
     "zh-TW": "檢視設定"
+  },
+  "Vignette": {
+    "pt": "Vinheta",
+    "es": "Viñeta",
+    "fr": "Vignette",
+    "de": "Vignette",
+    "it": "Vignettatura",
+    "ja": "周辺減光",
+    "zh": "暗角",
+    "ru": "Виньетка",
+    "ko": "비네팅",
+    "pl": "Winieta",
+    "tr": "Vinyet",
+    "uk": "Віньєтка",
+    "nl": "Vignet",
+    "zh-TW": "暗角"
   },
   "Wait": {
     "pt": "Aguardar",

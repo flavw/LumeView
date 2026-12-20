@@ -5,6 +5,7 @@ mod app;
 mod backend;
 mod batch;
 mod canvas_size;
+mod cli;
 mod colors;
 mod comic;
 mod dialog_art;
@@ -52,6 +53,9 @@ use app::App;
 use eframe::egui;
 
 fn main() -> eframe::Result<()> {
+    if let Some(code) = cli::maybe_run() {
+        std::process::exit(code);
+    }
     let initial = std::env::args_os().nth(1).map(std::path::PathBuf::from);
     let preload = initial.as_deref().and_then(loader::Preload::start);
     eframe::run_native(

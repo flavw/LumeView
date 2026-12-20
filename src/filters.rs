@@ -394,6 +394,67 @@ pub fn tilt_shift(source: &RgbaImage, focus: Focus, sigma: f32, saturation: f32)
     })
 }
 
+/// Binarizes each pixel to black or white by comparing its luminance against the local mean in a
+/// square neighbourhood of `radius` pixels minus `bias`. Alpha is kept.
+pub fn adaptive_threshold(source: &RgbaImage, radius: u8, bias: f32) -> RgbaImage {
+    let (w, h) = source.dimensions();
+    if w == 0 || h == 0 {
+        return source.clone();
+    }
+    let r = usize::from(radius.max(1));
+    let sigma = (r as f32 * 0.6).max(0.5);
+    let means = blur(source, sigma);
+    banded(w, h, |x, y| {
+        let p = source.get_pixel(x, y).0;
+        let m = means.get_pixel(x, y).0;
+        let value = if luma(p) >= luma(m) - bias { 255 } else { 0 };
+        [value, value, value, p[3]]
+    })
+}
+
+/// Darkens the edges of the image smoothly. `strength` is 0–100 (percent darkening at the
+/// corners) and `radius` is 0.1–1.0 (fraction of the half-diagonal where darkening starts).
+pub fn vignette(source: &RgbaImage, strength: f32, radius: f32) -> RgbaImage {
+    let (w, h) = source.dimensions();
+    let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+    let max_dist = (cx * cx + cy * cy).sqrt().max(1.0);
+    let start = radius.clamp(0.05, 0.99);
+    let fade = (1.0 - start).max(0.01);
+    let amount = (strength / 100.0).clamp(0.0, 1.0);
+    banded(w, h, |x, y| {
+        let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+        let d = (dx * dx + dy * dy).sqrt() / max_dist;
+        let t = ((d - start) / fade).clamp(0.0, 1.0);
+        let smooth = t * t * (3.0 - 2.0 * t);
+        let factor = 1.0 - amount * smooth;
+        let p = source.get_pixel(x, y).0;
+        [to_u8(f32::from(p[0]) * factor), to_u8(f32::from(p[1]) * factor), to_u8(f32::from(p[2]) * factor), p[3]]
+    })
+}
+
+/// Directional blur averaging pixels along a line of length `2 * distance + 1` at `angle_degrees`.
+pub fn motion_blur(source: &RgbaImage, distance: u8, angle_degrees: f32) -> RgbaImage {
+    let (w, h) = source.dimensions();
+    let dist = i64::from(distance);
+    if dist == 0 || w == 0 || h == 0 {
+        return source.clone();
+    }
+    let (sin, cos) = angle_degrees.to_radians().sin_cos();
+    let count = (2 * dist + 1) as f32;
+    banded(w, h, |x, y| {
+        let mut sum = [0.0f32; 4];
+        for i in -dist..=dist {
+            let sx = (x as f32 + i as f32 * cos).round() as i64;
+            let sy = (y as f32 + i as f32 * sin).round() as i64;
+            let p = clamped(source, sx, sy);
+            for (s, v) in sum.iter_mut().zip(p) {
+                *s += f32::from(v);
+            }
+        }
+        sum.map(|s| to_u8(s / count))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -513,6 +574,35 @@ mod tests {
     fn explosion_is_repeatable() {
         let image = checker(16, 16);
         assert_eq!(explosion(&image, 4), explosion(&image, 4));
+    }
+
+    #[test]
+    fn vignette_darkens_corners_more_than_center() {
+        let image = RgbaImage::from_pixel(40, 40, Rgba([200, 200, 200, 180]));
+        let result = vignette(&image, 80.0, 0.3);
+        assert_eq!(result.get_pixel(20, 20).0, [200, 200, 200, 180]);
+        assert!(result.get_pixel(0, 0)[0] < 100);
+        assert_eq!(result.get_pixel(0, 0)[3], 180);
+    }
+
+    #[test]
+    fn motion_blur_spreads_along_angle() {
+        let mut image = RgbaImage::from_pixel(15, 15, Rgba([0, 0, 0, 255]));
+        image.put_pixel(7, 7, Rgba([255, 255, 255, 255]));
+        let result = motion_blur(&image, 3, 0.0);
+        assert!(result.get_pixel(4, 7)[0] > 0);
+        assert!(result.get_pixel(10, 7)[0] > 0);
+        assert_eq!(result.get_pixel(7, 4)[0], 0);
+    }
+
+    #[test]
+    fn adaptive_threshold_outputs_black_or_white() {
+        let image = RgbaImage::from_fn(20, 10, |x, _| {
+            let v = if x < 10 { 40 } else { 220 };
+            Rgba([v, v, v, 150])
+        });
+        let result = adaptive_threshold(&image, 3, 0.0);
+        assert!(result.pixels().all(|p| (p[0] == 0 || p[0] == 255) && p[3] == 150));
     }
 }
 
