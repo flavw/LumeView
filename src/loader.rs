@@ -343,6 +343,7 @@ mod tests {
             Loaded {
                 pixels: Arc::new(image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]))),
                 jpeg: None,
+                actual_format: None,
             },
             4096,
         ))
@@ -418,7 +419,7 @@ mod tests {
 
     fn sized(pixels: u32) -> Arc<Prepared> {
         let image = image::RgbaImage::new(pixels, 1);
-        Arc::new(Prepared::new(Loaded { pixels: Arc::new(image), jpeg: None }, 4096))
+        Arc::new(Prepared::new(Loaded { pixels: Arc::new(image), jpeg: None, actual_format: None }, 4096))
     }
 
     #[test]

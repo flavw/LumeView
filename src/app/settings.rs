@@ -167,6 +167,9 @@ pub(crate) struct Settings {
     /// Last size and background chosen in the New image dialog.
     #[serde(skip_serializing_if = "is_default")]
     pub(crate) new_image: NewImageDefaults,
+    /// Offer to rename image files whose extension disagrees with their content.
+    #[serde(skip_serializing_if = "is_true")]
+    pub(crate) warn_wrong_extension: bool,
 }
 
 /// Last size and background chosen in the New image dialog.
@@ -199,6 +202,9 @@ pub(crate) fn remember(list: &mut Vec<std::path::PathBuf>, path: &std::path::Pat
 /// they change and older settings files keep their exact form.
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
+}
+fn is_true(value: &bool) -> bool {
+    *value
 }
 impl Settings {
     /// Reads the settings saved in `storage`. Missing or unreadable settings
@@ -303,6 +309,7 @@ impl Default for Settings {
             slide_transition: crate::slideshow::Transition::Fade,
             slide_music: None,
             new_image: NewImageDefaults::default(),
+            warn_wrong_extension: true,
         }
     }
 }

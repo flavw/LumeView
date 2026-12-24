@@ -148,10 +148,13 @@ impl App {
             self.open_new_image_dialog();
         }
         ui.separator();
-        if item(ui, "Save image", &shortcuts::label(Action::Save)) {
+        if item(ui, "Save", &shortcuts::label(Action::Save)) {
             self.save_original();
         }
-        if crate::platform::NATIVE_SAVE_DIALOG && item(ui, "Save with options", "") {
+        if crate::platform::NATIVE_SAVE_DIALOG
+            && ui.add(egui::Button::new(format!("{}...", t("Save as")))).clicked()
+        {
+            ui.close_menu();
             let format = self.settings.save_format.unwrap_or(Format::Jpeg);
             self.save_with_options_dialog(format, self.settings.save_quality);
         }

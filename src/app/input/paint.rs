@@ -381,10 +381,12 @@ impl App {
             );
         }
         if matches!(self.edits.editor.tool, paint::Tool::Arrow | paint::Tool::Line) {
+            let stroke_width = self.edits.editor.current_size();
+            let alpha = (self.edits.editor.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
             let segments = if self.edits.editor.tool == paint::Tool::Line {
                 vec![[start, point]]
             } else {
-                paint::arrow_segments(start, point, self.edits.editor.diameter)
+                paint::arrow_segments(start, point, stroke_width)
             };
             for [a, b] in segments {
                 let a = frame.screen_point(a);
@@ -392,11 +394,12 @@ impl App {
                 ui.painter().line_segment(
                     [a, b],
                     Stroke::new(
-                        self.edits.editor.diameter * (scale_x * scale_y).sqrt(),
-                        Color32::from_rgb(
+                        stroke_width * (scale_x * scale_y).sqrt(),
+                        Color32::from_rgba_unmultiplied(
                             self.edits.editor.color[0],
                             self.edits.editor.color[1],
                             self.edits.editor.color[2],
+                            alpha,
                         ),
                     ),
                 );
@@ -409,6 +412,9 @@ impl App {
             self.edits.editor.tool,
             paint::Tool::Brush | paint::Tool::Clone | paint::Tool::Dodge | paint::Tool::Burn
         ) {
+            if self.edits.editor.tool == paint::Tool::Brush {
+                self.edits.editor.remember_color(self.edits.editor.color);
+            }
             if let Some(pixels) = self.edits.editor.pixels.take() {
                 self.commit_paint(ctx, pixels);
             }
@@ -417,9 +423,20 @@ impl App {
             }
         } else {
             let tool = self.edits.editor.tool;
-            let diameter = self.edits.editor.diameter;
+            let diameter = self.edits.editor.current_size();
+            let opacity = self.edits.editor.opacity;
             let color = self.edits.editor.color;
             let fill = self.edits.editor.filled.then_some(self.edits.editor.fill_color);
+            if matches!(
+                tool,
+                paint::Tool::Line
+                    | paint::Tool::Arrow
+                    | paint::Tool::Bucket
+                    | paint::Tool::Rectangle
+                    | paint::Tool::Ellipse
+            ) {
+                self.edits.editor.remember_color(color);
+            }
             let tolerance = self.edits.editor.tolerance;
             let path = std::mem::take(&mut self.edits.editor.path);
             self.background.busy = true;
@@ -428,9 +445,11 @@ impl App {
                 let mut result = Ok(());
                 match tool {
                     paint::Tool::Line => {
-                        paint::brush(&mut pixels, start, point, diameter, 1.0, color);
+                        paint::brush_with_opacity(&mut pixels, start, point, diameter, 1.0, color, opacity);
                     }
-                    paint::Tool::Arrow => paint::arrow(&mut pixels, start, point, diameter, color),
+                    paint::Tool::Arrow => {
+                        paint::arrow_with_opacity(&mut pixels, start, point, diameter, color, opacity);
+                    }
                     paint::Tool::Bucket => paint::fill(&mut pixels, start, color, tolerance),
                     paint::Tool::Heal => {
                         result = paint::heal(&mut pixels, &path, diameter);
@@ -438,7 +457,7 @@ impl App {
                     paint::Tool::Remove => {
                         result = remove::apply(&mut pixels, &path, diameter);
                     }
-                    paint::Tool::Rectangle | paint::Tool::Ellipse => paint::shape(
+                    paint::Tool::Rectangle | paint::Tool::Ellipse => paint::shape_with_opacity(
                         &mut pixels,
                         start,
                         point,
@@ -446,6 +465,7 @@ impl App {
                         color,
                         tool == paint::Tool::Ellipse,
                         fill,
+                        opacity,
                     ),
                     _ => {}
                 }

@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$Payload,[string]$Target=(Join-Path $env:LOCALAPPDATA 'Programs\LumeView'),[switch]$StageOnly)
+﻿param([Parameter(Mandatory=$true)][string]$Payload,[string]$Target=(Join-Path $env:LOCALAPPDATA 'Programs\LumeView'),[switch]$StageOnly,[switch]$CloseRunning)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
 # Preserve existing registry keys and other applications' associations.
@@ -16,7 +16,29 @@ function Ensure-RegistryKey {
 try {
 $Target=[IO.Path]::GetFullPath($Target)
 $exe=Join-Path $Target 'lumeview.exe'
-if(Get-Process lumeview -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exe}){[Console]::Error.WriteLine('Close LumeView before installing or updating.');exit 1001}
+$running=@(Get-Process lumeview -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exe})
+if($running.Count -gt 0){
+ if(!$CloseRunning){[Console]::Error.WriteLine('Close LumeView before installing or updating.');exit 1001}
+ foreach($proc in $running){
+  try { $null=$proc.CloseMainWindow() } catch {}
+ }
+ $deadline=(Get-Date).AddSeconds(3)
+ while((Get-Date) -lt $deadline){
+  $still=@(Get-Process lumeview -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exe})
+  if($still.Count -eq 0){break}
+  Start-Sleep -Milliseconds 150
+ }
+ $still=@(Get-Process lumeview -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exe})
+ foreach($proc in $still){
+  Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+ }
+ $still=@(Get-Process lumeview -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exe})
+ if($still.Count -gt 0){
+  Start-Sleep -Milliseconds 300
+ }
+ $still=@(Get-Process lumeview -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exe})
+ if($still.Count -gt 0){[Console]::Error.WriteLine('Could not close LumeView automatically. Close it and try again.');exit 1001}
+}
 New-Item -ItemType Directory -Force -Path $Target | Out-Null
 Expand-Archive -LiteralPath $Payload -DestinationPath $Target -Force
 $toolsRoot=[IO.Path]::GetFullPath((Join-Path $Target 'tools'))

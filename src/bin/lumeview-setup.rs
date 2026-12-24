@@ -4,6 +4,7 @@
 struct Options {
     silent: bool,
     stage_only: bool,
+    close_running: bool,
     target: Option<String>,
     language: usize,
 }
@@ -14,6 +15,7 @@ impl Options {
             match arg.to_ascii_lowercase().as_str() {
                 "/s" | "/silent" | "--silent" => options.silent = true,
                 "--stage-only" => options.stage_only = true,
+                "--close-running" => options.close_running = true,
                 _ if arg.starts_with("--target=") => {
                     let target = arg[9..].to_owned();
                     if target.is_empty() {
@@ -62,7 +64,7 @@ mod installer {
     use windows_sys::Win32::{
         Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0},
         System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject},
-        UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_YESNO},
+        UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_YESNO},
     };
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(Some(0)).collect()
@@ -123,6 +125,9 @@ mod installer {
         }
         if options.stage_only {
             command.arg("-StageOnly");
+        }
+        if options.close_running {
+            command.arg("-CloseRunning");
         }
         let output = command.output().map_err(io_error)?;
         if !output.status.success() {
@@ -185,7 +190,39 @@ mod installer {
         if !options.silent && message(prompts[options.language], MB_YESNO | MB_ICONINFORMATION) != IDYES {
             return 1602;
         }
-        match install(&options) {
+        let mut result = install(&options);
+        if !options.silent && !options.close_running && matches!(&result, Err((1001, _))) {
+            let close_prompts = [
+                "LumeView is currently running.\n\nClose it and continue installing?",
+                "O LumeView está aberto no momento.\n\nDeseja fechá-lo e continuar a instalação?",
+                "LumeView está abierto en este momento.\n\n¿Cerrarlo y continuar con la instalación?",
+                "LumeView est actuellement ouvert.\n\nLe fermer et poursuivre l’installation ?",
+                "LumeView wird derzeit ausgeführt.\n\nSchließen und mit der Installation fortfahren?",
+                "LumeViewは現在実行中です。\n\n終了してインストールを続行しますか？",
+                "LumeView è attualmente in esecuzione.\n\nChiuderlo e continuare l’installazione?",
+                "LumeView 当前正在运行。\n\n是否关闭它并继续安装？",
+                "LumeView сейчас запущен.\n\nЗакрыть его и продолжить установку?",
+                "LumeView가 현재 실행 중입니다.\n\n종료하고 설치를 계속하시겠습니까?",
+                "LumeView jest obecnie uruchomiony.\n\nZamknąć go i kontynuować instalację?",
+                "LumeView şu anda çalışıyor.\n\nKapatılıp kuruluma devam edilsin mi?",
+                "LumeView зараз запущено.\n\nЗакрити його та продовжити встановлення?",
+                "LumeView is momenteel geopend.\n\nSluiten en doorgaan met installeren?",
+                "LumeView 目前正在執行。\n\n要關閉它並繼續安裝嗎？",
+            ];
+            if message(close_prompts[options.language], MB_YESNO | MB_ICONWARNING) == IDYES {
+                let retry = Options {
+                    silent: options.silent,
+                    stage_only: options.stage_only,
+                    close_running: true,
+                    target: options.target.clone(),
+                    language: options.language,
+                };
+                result = install(&retry);
+            } else {
+                return 1602;
+            }
+        }
+        match result {
             Ok(()) => {
                 if !options.silent {
                     let completed = [

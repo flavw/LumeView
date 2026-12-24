@@ -62,6 +62,19 @@ pub fn brush(
     hardness: f32,
     color: [u8; 3],
 ) -> Bounds {
+    brush_with_opacity(im, a, b, diameter, hardness, color, 1.0)
+}
+/// Same as [`brush`], scaled by `opacity` (`0.0..=1.0`).
+pub fn brush_with_opacity(
+    im: &mut RgbaImage,
+    a: [f32; 2],
+    b: [f32; 2],
+    diameter: f32,
+    hardness: f32,
+    color: [u8; 3],
+    opacity: f32,
+) -> Bounds {
+    let opacity = opacity.clamp(0.0, 1.0);
     let r = diameter.max(1.0) * 0.5;
     let bounds = Bounds::around(a, b, r + 1.0, im);
     let dx = b[0] - a[0];
@@ -90,7 +103,7 @@ pub fn brush(
             let d = ((px - a[0] - t * dx).powi(2) + (py - a[1] - t * dy).powi(2)).sqrt();
             let coverage = if d <= inner { 1.0 } else { ((r + 0.5 - d) / (r - inner + 0.5)).clamp(0.0, 1.0) };
             if coverage > 0.0 {
-                blend(im.get_pixel_mut(x, y), color, coverage);
+                blend(im.get_pixel_mut(x, y), color, coverage * opacity);
             }
         }
     }
@@ -196,6 +209,7 @@ pub fn fill(im: &mut RgbaImage, point: [f32; 2], color: [u8; 3], tolerance: u8) 
         }
     }
 }
+#[cfg(test)]
 pub fn shape(
     im: &mut RgbaImage,
     a: [f32; 2],
@@ -205,6 +219,21 @@ pub fn shape(
     ellipse: bool,
     fill: Option<[u8; 3]>,
 ) {
+    shape_with_opacity(im, a, b, width, color, ellipse, fill, 1.0);
+}
+/// Same as [`shape`], scaled by `opacity` (`0.0..=1.0`).
+#[allow(clippy::too_many_arguments)]
+pub fn shape_with_opacity(
+    im: &mut RgbaImage,
+    a: [f32; 2],
+    b: [f32; 2],
+    width: f32,
+    color: [u8; 3],
+    ellipse: bool,
+    fill: Option<[u8; 3]>,
+    opacity: f32,
+) {
+    let opacity = opacity.clamp(0.0, 1.0);
     let min = [a[0].min(b[0]), a[1].min(b[1])];
     let max = [a[0].max(b[0]), a[1].max(b[1])];
     let center = [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5];
@@ -227,12 +256,12 @@ pub fn shape(
             if let Some(fill) = fill {
                 let coverage = (0.5 - distance).clamp(0.0, 1.0);
                 if coverage > 0.0 {
-                    blend(im.get_pixel_mut(x, y), fill, coverage);
+                    blend(im.get_pixel_mut(x, y), fill, coverage * opacity);
                 }
             }
             let coverage = (width * 0.5 + 0.5 - distance.abs()).clamp(0.0, 1.0);
             if coverage > 0.0 {
-                blend(im.get_pixel_mut(x, y), color, coverage);
+                blend(im.get_pixel_mut(x, y), color, coverage * opacity);
             }
         }
     }
@@ -380,6 +409,16 @@ mod tests {
         assert_eq!(im.get_pixel(20, 20)[3], 255);
         assert_eq!(im.get_pixel(0, 0)[3], 0);
     }
+    #[test]
+    fn opacity_scales_brush_and_shape_alpha() {
+        let mut im = RgbaImage::new(40, 40);
+        brush_with_opacity(&mut im, [20.0, 20.0], [20.0, 20.0], 10.0, 1.0, [255, 0, 0], 0.5);
+        assert!((125..=130).contains(&im.get_pixel(20, 20)[3]));
+
+        let mut shape_im = RgbaImage::new(40, 40);
+        shape_with_opacity(&mut shape_im, [10.0, 10.0], [30.0, 30.0], 2.0, [255, 0, 0], false, Some([0, 0, 255]), 0.5);
+        assert!((125..=130).contains(&shape_im.get_pixel(20, 20)[3]));
+    }
 }
 
 /// Shared by the live preview and rasterizer, so arrow tips follow the drag direction.
@@ -397,9 +436,21 @@ pub fn arrow_segments(a: [f32; 2], b: [f32; 2], width: f32) -> Vec<[[f32; 2]; 2]
     let right = [b[0] - ux * head + uy * head * 0.6, b[1] - uy * head - ux * head * 0.6];
     vec![[a, b], [left, b], [right, b]]
 }
+#[cfg(test)]
 pub fn arrow(im: &mut RgbaImage, a: [f32; 2], b: [f32; 2], width: f32, color: [u8; 3]) {
+    arrow_with_opacity(im, a, b, width, color, 1.0);
+}
+/// Same as [`arrow`], scaled by `opacity` (`0.0..=1.0`).
+pub fn arrow_with_opacity(
+    im: &mut RgbaImage,
+    a: [f32; 2],
+    b: [f32; 2],
+    width: f32,
+    color: [u8; 3],
+    opacity: f32,
+) {
     for [a, b] in arrow_segments(a, b, width) {
-        brush(im, a, b, width, 1.0, color);
+        brush_with_opacity(im, a, b, width, 1.0, color, opacity);
     }
 }
 pub fn sample(im: &RgbaImage, p: [f32; 2]) -> [u8; 3] {

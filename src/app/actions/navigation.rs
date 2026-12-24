@@ -194,6 +194,22 @@ impl App {
         if self.settings.fit_window_to_images && !self.slideshow.active {
             self.fit_window_to_image(ctx);
         }
+        if self.document.book.is_none()
+            && self.settings.warn_wrong_extension
+            && !self.slideshow.active
+            && self.feedback.dialog.is_none()
+        {
+            if let (Some(path), Some(actual)) = (&self.document.path, im.loaded.actual_format) {
+                if let Some((format_name, new_name)) = crate::backend::wrong_extension_rename(path, actual) {
+                    self.feedback.dialog =
+                        Some(Dialog::WrongExtension(crate::app::dialogs::WrongExtension {
+                            format_name,
+                            new_name,
+                            no_selected: false,
+                        }));
+                }
+            }
+        }
     }
     pub(crate) fn update_texture(&mut self, ctx: &egui::Context) {
         self.tiles.clear();

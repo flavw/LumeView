@@ -719,6 +719,22 @@
     "nl": "Alfa (transparantie)",
     "zh-TW": "Alpha（透明度）"
   },
+  "Alt+click to set source": {
+    "pt": "Alt+clique para definir a origem",
+    "es": "Alt+clic para definir el origen",
+    "fr": "Alt+clic pour définir la source",
+    "de": "Alt+Klick legt die Quelle fest",
+    "it": "Alt+clic per impostare l’origine",
+    "ja": "Alt+クリックでコピー元を設定",
+    "zh": "Alt+单击以设置源",
+    "ru": "Alt+щелчок задаёт источник",
+    "ko": "Alt+클릭으로 원본 설정",
+    "pl": "Alt+klik ustawia źródło",
+    "tr": "Kaynağı ayarlamak için Alt+tıklayın",
+    "uk": "Alt+клік задає джерело",
+    "nl": "Alt+klik om de bron in te stellen",
+    "zh-TW": "Alt+點擊以設定來源"
+  },
   "Alpha channel": {
     "pt": "Canal alfa",
     "es": "Canal alfa",
@@ -6095,6 +6111,22 @@
     "nl": "Inches",
     "zh-TW": "英吋"
   },
+  "Detected format": {
+    "pt": "Formato detectado",
+    "es": "Formato detectado",
+    "fr": "Format détecté",
+    "de": "Erkanntes Format",
+    "it": "Formato rilevato",
+    "ja": "検出された形式",
+    "zh": "检测到的格式",
+    "ru": "Определённый формат",
+    "ko": "감지된 형식",
+    "pl": "Wykryty format",
+    "tr": "Algılanan biçim",
+    "uk": "Виявлений формат",
+    "nl": "Gedetecteerde indeling",
+    "zh-TW": "偵測到的格式"
+  },
   "Include subfolders": {
     "pt": "Incluir subpastas",
     "es": "Incluir subcarpetas",
@@ -8430,6 +8462,22 @@
     "uk": "Нумерація застосовується до експортованих файлів; оригінали зберігаються.",
     "nl": "Nummering geldt voor geëxporteerde bestanden; originelen blijven behouden.",
     "zh-TW": "編號僅套用於匯出的檔案；原始檔案將予以保留。"
+  },
+  "Incorrect file extension": {
+    "pt": "Extensão de arquivo incorreta",
+    "es": "Extensión de archivo incorrecta",
+    "fr": "Extension de fichier incorrecte",
+    "de": "Falsche Dateierweiterung",
+    "it": "Estensione del file non corretta",
+    "ja": "正しくない拡張子",
+    "zh": "文件扩展名不正确",
+    "ru": "Неверное расширение файла",
+    "ko": "잘못된 파일 확장자",
+    "pl": "Nieprawidłowe rozszerzenie pliku",
+    "tr": "Yanlış dosya uzantısı",
+    "uk": "Неправильне розширення файлу",
+    "nl": "Onjuiste bestandsextensie",
+    "zh-TW": "不正確的副檔名"
   },
   "Off": {
     "pt": "Desativada",
@@ -13422,6 +13470,38 @@
     "uk": "Цей файл JPEG має орієнтацію EXIF. Використовуйте звичайний поворот для цього зображення.",
     "nl": "Deze JPEG heeft een EXIF-oriëntatie. Gebruik gewone rotatie voor deze afbeelding.",
     "zh-TW": "此 JPEG 包含 EXIF 方向資訊。請對此影像使用一般旋轉。"
+  },
+  "Offer to rename images with an incorrect extension": {
+    "pt": "Oferecer para renomear imagens com extensão incorreta",
+    "es": "Ofrecer renombrar imágenes con una extensión incorrecta",
+    "fr": "Proposer de renommer les images avec une extension incorrecte",
+    "de": "Umbenennen von Bildern mit falscher Erweiterung anbieten",
+    "it": "Chiedi se rinominare le immagini con estensione non corretta",
+    "ja": "拡張子が正しくない画像の名前の変更を確認する",
+    "zh": "提示重命名扩展名不正确的图像",
+    "ru": "Предлагать переименовать изображения с неверным расширением",
+    "ko": "확장자가 잘못된 이미지의 이름 변경 제안",
+    "pl": "Proponuj zmianę nazwy obrazów z nieprawidłowym rozszerzeniem",
+    "tr": "Yanlış uzantılı görüntüleri yeniden adlandırmayı öner",
+    "uk": "Пропонувати перейменувати зображення з неправильним розширенням",
+    "nl": "Voorstellen om afbeeldingen met een onjuiste extensie te hernoemen",
+    "zh-TW": "提示重新命名副檔名不正確的影像"
+  },
+  "This file does not match its extension.": {
+    "pt": "Este arquivo não corresponde à sua extensão.",
+    "es": "Este archivo no coincide con su extensión.",
+    "fr": "Ce fichier ne correspond pas à son extension.",
+    "de": "Diese Datei entspricht nicht ihrer Erweiterung.",
+    "it": "Questo file non corrisponde alla sua estensione.",
+    "ja": "拡張子が実際の内容と一致しません。",
+    "zh": "此文件与其扩展名不匹配。",
+    "ru": "Содержимое файла не соответствует его расширению.",
+    "ko": "이 파일은 확장자와 일치하지 않습니다.",
+    "pl": "Zawartość pliku nie pasuje do jego rozszerzenia.",
+    "tr": "Bu dosya uzantısıyla eşleşmiyor.",
+    "uk": "Вміст файлу не відповідає його розширенню.",
+    "nl": "Dit bestand komt niet overeen met de extensie.",
+    "zh-TW": "此檔案與其副檔名不符。"
   },
   "This file will be permanently deleted.": {
     "pt": "Este arquivo será excluído permanentemente.",

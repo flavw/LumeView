@@ -22,6 +22,13 @@ pub(crate) struct Delete {
     pub(crate) cancel_selected: bool,
 }
 
+/// State of the incorrect-extension rename prompt.
+pub(crate) struct WrongExtension {
+    pub(crate) format_name: &'static str,
+    pub(crate) new_name: String,
+    pub(crate) no_selected: bool,
+}
+
 /// Asks whether to wait for a running save or close anyway.
 pub(super) fn show_saving(app: &mut App, ui: &mut egui::Ui, close_selected: &mut bool) -> Outcome {
     let ctx = &ui.ctx().clone();
@@ -267,6 +274,55 @@ pub(super) fn show_palette_too_many_colors(
             no.request_focus();
         }
         if no.clicked() || (enter && *no_selected) {
+            outcome = Outcome::Close;
+        }
+    });
+    outcome
+}
+
+/// Offers to rename the current image file to match its detected format.
+pub(super) fn show_wrong_extension(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    state: &mut WrongExtension,
+) -> Outcome {
+    let ctx = &ui.ctx().clone();
+    let mut outcome = Outcome::Keep;
+    let (switch, enter) = ctx.input_mut(|i| {
+        (
+            i.consume_key(egui::Modifiers::NONE, Key::Tab)
+                || i.consume_key(egui::Modifiers::SHIFT, Key::Tab)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowRight),
+            i.consume_key(egui::Modifiers::NONE, Key::Enter),
+        )
+    });
+    if switch {
+        state.no_selected = !state.no_selected;
+    }
+    ui.set_width(440.0);
+    if let Some(path) = app.document.path.as_deref() {
+        dialog_file(ui, path);
+    }
+    ui.label(egui::RichText::new(t("This file does not match its extension.")).strong());
+    ui.label(format!("{}: {}", t("Detected format"), state.format_name));
+    ui.label(format!("{} {}", t("New name:"), state.new_name));
+    ui.small(t("Changing the extension does not convert the image format."));
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let rename = ui.button(t("Rename"));
+        if !state.no_selected {
+            rename.request_focus();
+        }
+        if rename.clicked() || (enter && !state.no_selected) {
+            app.rename(&state.new_name);
+            outcome = Outcome::Close;
+        }
+        let no = ui.button(t("No"));
+        if state.no_selected {
+            no.request_focus();
+        }
+        if no.clicked() || (enter && state.no_selected) {
             outcome = Outcome::Close;
         }
     });

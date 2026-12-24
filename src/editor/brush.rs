@@ -88,7 +88,15 @@ impl Editor {
                 Tool::Burn => {
                     paint::dodge_burn(pixels, a, b, self.diameter, self.hardness, self.exposure, true)
                 }
-                _ => paint::brush(pixels, a, b, self.diameter, self.hardness, self.color),
+                _ => paint::brush_with_opacity(
+                    pixels,
+                    a,
+                    b,
+                    self.diameter,
+                    self.hardness,
+                    self.color,
+                    self.opacity,
+                ),
             };
             if bounds.w == 0 || bounds.h == 0 {
                 return;
@@ -152,8 +160,15 @@ impl Editor {
         }
     }
     pub fn shape_preview(&self, painter: &egui::Painter, rect: Rect, scale: f32) {
-        let color = Color32::from_rgb(self.color[0], self.color[1], self.color[2]);
-        let fill = Color32::from_rgb(self.fill_color[0], self.fill_color[1], self.fill_color[2]);
+        let alpha = (self.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let color = Color32::from_rgba_unmultiplied(self.color[0], self.color[1], self.color[2], alpha);
+        let fill = Color32::from_rgba_unmultiplied(
+            self.fill_color[0],
+            self.fill_color[1],
+            self.fill_color[2],
+            alpha,
+        );
+        let width = self.current_size() * scale;
         if self.filled {
             if self.tool == Tool::Rectangle {
                 painter.rect_filled(rect, 0.0, fill);
@@ -162,17 +177,12 @@ impl Editor {
             }
         }
         if self.tool == Tool::Rectangle {
-            painter.rect_stroke(
-                rect,
-                0.0,
-                Stroke::new(self.diameter * scale, color),
-                egui::StrokeKind::Middle,
-            );
+            painter.rect_stroke(rect, 0.0, Stroke::new(width, color), egui::StrokeKind::Middle);
         } else {
             painter.add(egui::epaint::EllipseShape::stroke(
                 rect.center(),
                 rect.size() * 0.5,
-                Stroke::new(self.diameter * scale, color),
+                Stroke::new(width, color),
             ));
         }
     }

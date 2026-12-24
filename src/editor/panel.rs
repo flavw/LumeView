@@ -55,31 +55,45 @@ impl Editor {
             .frame(egui::Frame::side_top_panel(&ctx.style()).inner_margin(egui::Margin::symmetric(4, 4)))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
-                ui.style_mut().interaction.tooltip_delay = 2.0;
+                ui.style_mut().interaction.tooltip_delay = 1.0;
                 ui.style_mut().interaction.tooltip_grace_time = 0.0;
                 egui::ScrollArea::vertical()
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                     .show(ui, |ui| {
                         ui.add_enabled_ui(available && self.start.is_none() && !self.pending(), |ui| {
-                            for (tool, label, index) in [
-                                (Tool::Hand, "Hand", 12),
-                                (Tool::Select, "Select and move", 9),
-                                (Tool::Crop, "Crop", 10),
-                                (Tool::Eyedropper, "Eyedropper", 5),
-                                (Tool::Heal, "Spot healing", 2),
-                                (Tool::Remove, "Remove", 13),
-                                (Tool::Brush, "Brush", 0),
-                                (Tool::Clone, "Clone stamp", 7),
-                                (Tool::Dodge, "Dodge (lighten)", 14),
-                                (Tool::Burn, "Burn (darken)", 15),
-                                (Tool::Bucket, "Paint bucket", 1),
-                                (Tool::Text, "Text", 11),
-                                (Tool::Rectangle, "Rectangle", 3),
-                                (Tool::Ellipse, "Ellipse", 4),
-                                (Tool::Line, "Line", 8),
-                                (Tool::Arrow, "Arrow", 6),
-                            ] {
-                                self.tool_button(ui, tool, label, index);
+                            const TOOL_GROUPS: &[&[(Tool, &str, usize)]] = &[
+                                &[
+                                    (Tool::Hand, "Hand", 12),
+                                    (Tool::Select, "Select and move", 9),
+                                    (Tool::Crop, "Crop", 10),
+                                ],
+                                &[
+                                    (Tool::Eyedropper, "Eyedropper", 5),
+                                    (Tool::Heal, "Spot healing", 2),
+                                    (Tool::Remove, "Remove", 13),
+                                    (Tool::Clone, "Clone stamp", 7),
+                                ],
+                                &[
+                                    (Tool::Brush, "Brush", 0),
+                                    (Tool::Dodge, "Dodge (lighten)", 14),
+                                    (Tool::Burn, "Burn (darken)", 15),
+                                    (Tool::Bucket, "Paint bucket", 1),
+                                ],
+                                &[
+                                    (Tool::Text, "Text", 11),
+                                    (Tool::Rectangle, "Rectangle", 3),
+                                    (Tool::Ellipse, "Ellipse", 4),
+                                    (Tool::Line, "Line", 8),
+                                    (Tool::Arrow, "Arrow", 6),
+                                ],
+                            ];
+                            for (group_index, group) in TOOL_GROUPS.iter().enumerate() {
+                                if group_index > 0 {
+                                    ui.separator();
+                                }
+                                for &(tool, label, index) in *group {
+                                    self.tool_button(ui, tool, label, index);
+                                }
                             }
                         });
                     });
@@ -112,18 +126,27 @@ impl Editor {
             if self.tool == Tool::Crop {
                 self.crop_options(ui);
             }
-            if !matches!(self.tool, Tool::Hand | Tool::Eyedropper | Tool::Select | Tool::Crop | Tool::Text) {
+            if self.has_size_option() {
                 ui.label(t(if matches!(self.tool, Tool::Rectangle | Tool::Ellipse) {
                     "Thickness"
                 } else {
                     "Size"
                 }));
-                ui.add(egui::Slider::new(&mut self.diameter, 1.0..=512.0).logarithmic(true).suffix(" px"));
+                ui.add(
+                    egui::Slider::new(self.current_size_mut(), 1.0..=512.0).logarithmic(true).suffix(" px"),
+                );
             }
             if matches!(self.tool, Tool::Brush | Tool::Dodge | Tool::Burn) {
                 ui.label(t("Hardness"));
                 ui.add(
                     egui::Slider::new(&mut self.hardness, 0.0..=1.0)
+                        .custom_formatter(|n, _| format!("{:.0}%", n * 100.0)),
+                );
+            }
+            if matches!(self.tool, Tool::Brush | Tool::Rectangle | Tool::Ellipse | Tool::Line | Tool::Arrow) {
+                ui.label(t("Opacity"));
+                ui.add(
+                    egui::Slider::new(&mut self.opacity, 0.05..=1.0)
                         .custom_formatter(|n, _| format!("{:.0}%", n * 100.0)),
                 );
             }
@@ -134,12 +157,22 @@ impl Editor {
                         .custom_formatter(|n, _| format!("{:.0}%", n * 100.0)),
                 );
             }
+            if self.tool == Tool::Clone && self.clone_origin.is_none() {
+                ui.label(
+                    egui::RichText::new(t("Alt+click to set source"))
+                        .small()
+                        .color(ui.visuals().weak_text_color()),
+                );
+            }
             if self.tool == Tool::Bucket {
                 ui.label(t("Tolerance"));
                 ui.add(egui::Slider::new(&mut self.tolerance, 0..=255));
             }
             if matches!(self.tool, Tool::Ellipse | Tool::Rectangle) {
                 preferences::color_swatch(ui, &t("Outline"), &mut self.color);
+                if ui.small_button("↔").on_hover_text(t("Swap")).clicked() {
+                    std::mem::swap(&mut self.color, &mut self.fill_color);
+                }
                 ui.checkbox(&mut self.filled, t("Fill shape"));
                 ui.add_enabled_ui(self.filled, |ui| {
                     preferences::color_swatch(ui, &t("Fill"), &mut self.fill_color);
@@ -158,6 +191,44 @@ impl Editor {
             ) {
                 let label = if self.tool == Tool::Eyedropper { String::new() } else { t("Color") };
                 preferences::color_swatch(ui, &label, &mut self.color);
+            }
+            if !matches!(
+                self.tool,
+                Tool::Hand
+                    | Tool::Eyedropper
+                    | Tool::Heal
+                    | Tool::Remove
+                    | Tool::Clone
+                    | Tool::Dodge
+                    | Tool::Burn
+                    | Tool::Select
+                    | Tool::Crop
+                    | Tool::Text
+            ) {
+                const QUICK_COLORS: [[u8; 3]; 6] = [
+                    [0, 0, 0],
+                    [255, 255, 255],
+                    [255, 0, 0],
+                    [255, 220, 0],
+                    [0, 180, 80],
+                    [0, 120, 255],
+                ];
+                ui.separator();
+                ui.spacing_mut().item_spacing.x = 3.0;
+                for preset in QUICK_COLORS.into_iter().chain(self.recent_colors.iter().copied()) {
+                    let selected = self.color == preset;
+                    let stroke = if selected {
+                        egui::Stroke::new(2.0_f32, ui.visuals().selection.stroke.color)
+                    } else {
+                        egui::Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.fg_stroke.color)
+                    };
+                    let btn = egui::Button::new("")
+                        .fill(egui::Color32::from_rgb(preset[0], preset[1], preset[2]))
+                        .stroke(stroke);
+                    if ui.add_sized([16.0, 16.0], btn).clicked() {
+                        self.color = preset;
+                    }
+                }
             }
             if self.tool == Tool::Eyedropper {
                 ui.label("HEX");

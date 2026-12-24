@@ -95,6 +95,10 @@ fn viewing(app: &mut App, ui: &mut egui::Ui) {
     ui.heading(t("Viewing"));
     ui.separator();
     ui.checkbox(&mut app.settings.auto_restart, t("Automatically restart at the end of the folder"));
+    ui.checkbox(
+        &mut app.settings.warn_wrong_extension,
+        t("Offer to rename images with an incorrect extension"),
+    );
     let mut top_left = app.settings.zoom_top_left;
     if ui.checkbox(&mut top_left, t("Start zoom at the top-left corner (C)")).changed() {
         app.toggle_zoom_alignment();

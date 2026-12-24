@@ -143,6 +143,18 @@ impl App {
             return true;
         }
         if self.edits.editor.enabled && !self.chrome.fullscreen {
+            if !m.ctrl
+                && !m.command
+                && !m.alt
+                && matches!(key, Key::Plus | Key::Equals | Key::Minus)
+                && self.edits.editor.start.is_none()
+                && !self.edits.editor.pending()
+                && self.edits.editor.has_size_option()
+            {
+                let increase = matches!(key, Key::Plus | Key::Equals);
+                self.edits.editor.adjust_size(increase);
+                return true;
+            }
             if let Some(tool) = self.edits.editor.shortcut_tool(key, m) {
                 if !repeat
                     && !self.background.busy

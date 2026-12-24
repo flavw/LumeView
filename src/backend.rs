@@ -59,6 +59,8 @@ pub(crate) fn checked(c: &mut Command) -> Result<Vec<u8>> {
 pub struct Loaded {
     pub pixels: Arc<RgbaImage>,
     pub jpeg: Option<JpegInfo>,
+    /// Format detected from the file's magic bytes, when recognized.
+    pub actual_format: Option<image::ImageFormat>,
 }
 
 pub fn load(path: &Path) -> Result<Loaded> {
@@ -83,12 +85,48 @@ pub(crate) fn load_disk(path: &Path) -> Result<Loaded> {
                 | image::ImageFormat::Ico
         )
     ) {
-        return load_native(&data, jpeg);
+        return load_native(&data, jpeg, format);
     }
-    load_magick(path, jpeg)
+    let mut loaded = load_magick(path, jpeg)?;
+    loaded.actual_format = format;
+    Ok(loaded)
 }
 
-fn load_native(data: &[u8], jpeg: Option<JpegInfo>) -> Result<Loaded> {
+/// Checks whether `path`'s extension disagrees with its detected `actual` image format.
+/// Returns the display name of the detected format and the suggested file name with the
+/// matching extension, or `None` when the extension is already valid (or the format is ambiguous).
+pub fn wrong_extension_rename(path: &Path, actual: image::ImageFormat) -> Option<(&'static str, String)> {
+    let (label, valid, preferred): (&'static str, &[&str], &'static str) = match actual {
+        image::ImageFormat::Jpeg => ("JPEG", &["jpg", "jpeg", "jfif", "jpe"], "jpg"),
+        image::ImageFormat::Png => ("PNG", &["png", "apng"], "png"),
+        image::ImageFormat::WebP => ("WebP", &["webp"], "webp"),
+        image::ImageFormat::Gif => ("GIF", &["gif"], "gif"),
+        image::ImageFormat::Bmp => ("BMP", &["bmp", "dib"], "bmp"),
+        // Camera RAW formats use TIFF containers, so accept them as valid extensions for TIFF.
+        image::ImageFormat::Tiff => (
+            "TIFF",
+            &["tif", "tiff", "dng", "cr2", "nef", "arw", "pef", "srw", "orf", "rw2", "nrw"],
+            "tif",
+        ),
+        image::ImageFormat::Ico => ("ICO", &["ico", "cur"], "ico"),
+        _ => return None,
+    };
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    if ext.as_deref().is_some_and(|e| valid.contains(&e)) {
+        return None;
+    }
+    let stem = path.file_stem()?.to_string_lossy();
+    if stem.is_empty() {
+        return None;
+    }
+    Some((label, format!("{stem}.{preferred}")))
+}
+
+fn load_native(
+    data: &[u8],
+    jpeg: Option<JpegInfo>,
+    actual_format: Option<image::ImageFormat>,
+) -> Result<Loaded> {
     let mut decoder =
         image::ImageReader::new(std::io::Cursor::new(data)).with_guessed_format()?.into_decoder()?;
     let orientation = decoder.orientation()?;
@@ -111,7 +149,7 @@ fn load_native(data: &[u8], jpeg: Option<JpegInfo>) -> Result<Loaded> {
             }
         }
     }
-    Ok(Loaded { pixels: Arc::new(pixels), jpeg })
+    Ok(Loaded { pixels: Arc::new(pixels), jpeg, actual_format })
 }
 
 /// Document formats that ImageMagick renders through Ghostscript, at a fixed resolution.
@@ -161,7 +199,7 @@ pub fn load_magick_page(path: &Path, jpeg: Option<JpegInfo>, page: usize) -> Res
     }
     let pixels = RgbaImage::from_raw(dims[0], dims[1], raw[newline + 1..].to_vec())
         .ok_or(Error::Message("Invalid RGBA data"))?;
-    Ok(Loaded { pixels: Arc::new(pixels), jpeg })
+    Ok(Loaded { pixels: Arc::new(pixels), jpeg, actual_format: None })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -853,6 +891,27 @@ mod tests {
             );
             std::hint::black_box(loaded);
         }
+    }
+    #[test]
+    fn wrong_extension_detection_suggests_matching_extension_and_skips_valid_ones() {
+        use image::ImageFormat;
+        assert_eq!(
+            wrong_extension_rename(Path::new("photo.png"), ImageFormat::Jpeg),
+            Some(("JPEG", "photo.jpg".into()))
+        );
+        assert_eq!(
+            wrong_extension_rename(Path::new("image.jpg"), ImageFormat::WebP),
+            Some(("WebP", "image.webp".into()))
+        );
+        assert_eq!(
+            wrong_extension_rename(Path::new("noext"), ImageFormat::Png),
+            Some(("PNG", "noext.png".into()))
+        );
+        assert_eq!(wrong_extension_rename(Path::new("PHOTO.JPEG"), ImageFormat::Jpeg), None);
+        assert_eq!(wrong_extension_rename(Path::new("anim.apng"), ImageFormat::Png), None);
+        assert_eq!(wrong_extension_rename(Path::new("raw.DNG"), ImageFormat::Tiff), None);
+        assert_eq!(wrong_extension_rename(Path::new("icon.cur"), ImageFormat::Ico), None);
+        assert_eq!(wrong_extension_rename(Path::new("photo.avif"), ImageFormat::Avif), None);
     }
     #[test]
     fn jpeg_sampling_and_truncation() {

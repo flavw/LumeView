@@ -655,7 +655,7 @@ impl App {
         if item(ui, "Open", &shortcuts::label(Action::Open)) {
             self.choose_open();
         }
-        if item(ui, "Save image", &shortcuts::label(Action::Save)) {
+        if item(ui, "Save", &shortcuts::label(Action::Save)) {
             self.save_original();
         }
         if item(ui, "Print", &shortcuts::label(Action::Print)) {

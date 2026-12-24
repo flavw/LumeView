@@ -34,7 +34,7 @@ mod watermark;
 
 pub(crate) use batch::{Batch, BatchProfile};
 pub(crate) use compare::Compare;
-pub(crate) use confirmations::{Delete, Unsaved};
+pub(crate) use confirmations::{Delete, Unsaved, WrongExtension};
 pub(crate) use contact_sheet::ContactSheet;
 pub(crate) use custom_selection::CustomSelection;
 pub(crate) use export_tiles::ExportTiles;
@@ -106,6 +106,7 @@ pub(crate) enum Dialog {
     Multipage(Multipage),
     Palette(Palette),
     PaletteTooManyColors { no_selected: bool },
+    WrongExtension(WrongExtension),
     Lossless(LosslessDialog),
     JpegText(Box<JpegText>),
     ExifDate(ExifDate),
@@ -157,6 +158,7 @@ impl Dialog {
             Dialog::Compare(..) => "Compare images",
             Dialog::Multipage(..) => "Create multipage document",
             Dialog::Palette(..) | Dialog::PaletteTooManyColors { .. } => "Palette",
+            Dialog::WrongExtension(..) => "Incorrect file extension",
             Dialog::Lossless(..) => "Lossless JPEG operations",
             Dialog::JpegText(..) => "Comment and IPTC",
             Dialog::ExifDate(..) => "EXIF date and time",
@@ -177,6 +179,7 @@ impl Dialog {
             Dialog::Rename(..) => Some((dialog_art::Kind::Rename, 400.0)),
             Dialog::Settings => Some((dialog_art::Kind::Preferences, 760.0)),
             Dialog::Batch(..) => Some((dialog_art::Kind::Batch, 620.0)),
+            Dialog::WrongExtension(..) => Some((dialog_art::Kind::Rename, 440.0)),
             _ => None,
         }
     }
@@ -264,6 +267,7 @@ impl App {
                         | Dialog::Unsaved(..)
                         | Dialog::CanvasSize(..)
                         | Dialog::PaletteTooManyColors { .. }
+                        | Dialog::WrongExtension(..)
                 ) {
                     ui.add_space(4.0);
                     ui.separator();
@@ -355,6 +359,7 @@ fn show_content(
         Dialog::PaletteTooManyColors { no_selected } => {
             confirmations::show_palette_too_many_colors(app, ui, no_selected)
         }
+        Dialog::WrongExtension(state) => confirmations::show_wrong_extension(app, ui, state),
         Dialog::Lossless(state) => jpeg_tools::show_lossless(app, ui, state),
         Dialog::JpegText(state) => jpeg_tools::show_text(app, ui, state),
         Dialog::ExifDate(state) => jpeg_tools::show_date(app, ui, state),

@@ -37,10 +37,13 @@ pub struct Editor {
     retouch_tool: Option<Tool>,
     tone_tool: Option<Tool>,
     pub diameter: f32,
+    pub stroke_width: f32,
     pub hardness: f32,
+    pub opacity: f32,
     pub exposure: f32,
     pub color: [u8; 3],
     pub fill_color: [u8; 3],
+    pub recent_colors: Vec<[u8; 3]>,
     pub tolerance: u8,
     pub filled: bool,
     pub clone_origin: Option<[f32; 2]>,
@@ -59,12 +62,73 @@ impl Editor {
     pub fn new() -> Self {
         Self {
             diameter: 32.0,
+            stroke_width: 4.0,
             hardness: 0.8,
+            opacity: 1.0,
             exposure: 0.3,
             color: [255, 0, 0],
             fill_color: [255; 3],
             ..Self::default()
         }
+    }
+    /// Whether the active tool is a shape, line or arrow with its own stroke width.
+    pub fn uses_stroke_width(&self) -> bool {
+        matches!(self.tool, Tool::Rectangle | Tool::Ellipse | Tool::Line | Tool::Arrow)
+    }
+    /// Whether the active tool shows a size or thickness slider.
+    pub fn has_size_option(&self) -> bool {
+        !matches!(self.tool, Tool::Hand | Tool::Eyedropper | Tool::Select | Tool::Crop | Tool::Text)
+    }
+    /// Size of the active tool (brush diameter or shape stroke width).
+    pub fn current_size(&self) -> f32 {
+        if self.uses_stroke_width() {
+            self.stroke_width
+        } else {
+            self.diameter
+        }
+    }
+    /// Mutable size of the active tool (brush diameter or shape stroke width).
+    pub fn current_size_mut(&mut self) -> &mut f32 {
+        if self.uses_stroke_width() {
+            &mut self.stroke_width
+        } else {
+            &mut self.diameter
+        }
+    }
+    /// Steps the active tool's size up or down within `1..=512` px.
+    pub fn adjust_size(&mut self, increase: bool) -> bool {
+        if !self.has_size_option() {
+            return false;
+        }
+        let size = self.current_size_mut();
+        let step = if *size < 10.0 {
+            1.0
+        } else if *size < 40.0 {
+            2.0
+        } else if *size < 120.0 {
+            5.0
+        } else {
+            16.0
+        };
+        *size = (*size + if increase { step } else { -step }).clamp(1.0, 512.0);
+        true
+    }
+    /// Remembers a custom color in the Paint quick-color history (most recent first, max 4).
+    pub fn remember_color(&mut self, color: [u8; 3]) {
+        const PRESETS: [[u8; 3]; 6] = [
+            [0, 0, 0],
+            [255, 255, 255],
+            [255, 0, 0],
+            [255, 220, 0],
+            [0, 180, 80],
+            [0, 120, 255],
+        ];
+        if PRESETS.contains(&color) {
+            return;
+        }
+        self.recent_colors.retain(|c| *c != color);
+        self.recent_colors.insert(0, color);
+        self.recent_colors.truncate(4);
     }
     pub fn pending(&self) -> bool {
         self.floating.is_some() || self.text.is_some()
@@ -213,5 +277,36 @@ mod shortcut_tests {
         assert!(editor.crop_requested);
         editor.select_tool(Tool::Text);
         assert!(editor.text_requested);
+    }
+    #[test]
+    fn brush_and_shape_sizes_are_independent_and_step_cleanly() {
+        let mut editor = Editor::new();
+        editor.select_tool(Tool::Brush);
+        assert_eq!(editor.current_size(), 32.0);
+        assert!(editor.adjust_size(true));
+        assert_eq!(editor.current_size(), 34.0);
+        assert_eq!(editor.stroke_width, 4.0);
+
+        editor.select_tool(Tool::Arrow);
+        assert_eq!(editor.current_size(), 4.0);
+        assert!(editor.adjust_size(false));
+        assert_eq!(editor.current_size(), 3.0);
+        assert_eq!(editor.diameter, 34.0);
+
+        editor.select_tool(Tool::Hand);
+        assert!(!editor.adjust_size(true));
+    }
+    #[test]
+    fn recent_colors_skip_presets_deduplicate_and_cap_at_four() {
+        let mut editor = Editor::new();
+        editor.remember_color([255, 0, 0]);
+        assert!(editor.recent_colors.is_empty());
+        for c in [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15]] {
+            editor.remember_color(c);
+        }
+        assert_eq!(editor.recent_colors, vec![[13, 14, 15], [10, 11, 12], [7, 8, 9], [4, 5, 6]]);
+        editor.remember_color([7, 8, 9]);
+        assert_eq!(editor.recent_colors[0], [7, 8, 9]);
+        assert_eq!(editor.recent_colors.len(), 4);
     }
 }
