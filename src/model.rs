@@ -298,6 +298,10 @@ pub fn at_folder_end(index: usize, delta: isize, len: usize) -> bool {
     len > 0 && index == len - 1 && delta > 0
 }
 
+pub fn at_folder_start(index: usize, delta: isize, len: usize) -> bool {
+    len > 0 && index == 0 && delta < 0
+}
+
 pub fn next_index(index: usize, delta: isize, len: usize) -> usize {
     if len == 0 {
         0
@@ -432,6 +436,66 @@ pub fn folder_files(path: &Path, sort: Sort) -> Vec<PathBuf> {
     files
 }
 
+/// Finds the first image (when `forward`) or last image (when `!forward`) in the next or
+/// previous sibling directory of `current_dir` that contains supported images.
+pub fn neighbor_folder_image(current_dir: &Path, forward: bool, sort: Sort) -> Option<PathBuf> {
+    let parent = current_dir.parent()?;
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(parent)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect();
+    dirs.sort_by_cached_key(|p| natural_key(&p.file_name().unwrap_or_default().to_string_lossy()));
+    let current_name = current_dir.file_name()?;
+    let pos = dirs.iter().position(|d| d.file_name() == Some(current_name))?;
+    let candidates: Box<dyn Iterator<Item = &PathBuf>> =
+        if forward { Box::new(dirs[pos + 1..].iter()) } else { Box::new(dirs[..pos].iter().rev()) };
+    for dir in candidates {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter(|e| supported(Path::new(&e.file_name())))
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file() || (t.is_symlink() && e.path().is_file())))
+            .map(|e| e.path())
+            .collect();
+        if !files.is_empty() {
+            sort_files(&mut files, sort);
+            return if forward { files.into_iter().next() } else { files.into_iter().last() };
+        }
+    }
+    None
+}
+
+/// Finds the next (when `forward`) or previous (when `!forward`) `.cbz` archive in the same
+/// directory as `current_cbz`, ordered by natural file name.
+pub fn neighbor_cbz(current_cbz: &Path, forward: bool) -> Option<PathBuf> {
+    let parent = current_cbz.parent()?;
+    let mut files: Vec<PathBuf> = std::fs::read_dir(parent)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|e| {
+            Path::new(&e.file_name())
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("cbz"))
+        })
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file() || (t.is_symlink() && e.path().is_file())))
+        .map(|e| e.path())
+        .collect();
+    files.sort_by_cached_key(|p| natural_key(&p.file_name().unwrap_or_default().to_string_lossy()));
+    let current_name = current_cbz.file_name()?;
+    let pos = files.iter().position(|f| f.file_name() == Some(current_name))?;
+    if forward {
+        files.get(pos + 1).cloned()
+    } else if pos > 0 {
+        files.get(pos - 1).cloned()
+    } else {
+        None
+    }
+}
+
 pub(crate) fn natural_key(s: &str) -> String {
     let mut out = String::new();
     let mut digits = String::new();
@@ -523,6 +587,43 @@ mod sort_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn neighbor_folder_finds_next_and_previous_image_folders() {
+        let root = tempfile::tempdir().unwrap();
+        let a = root.path().join("01_a");
+        let empty = root.path().join("02_empty");
+        let b = root.path().join("03_b");
+        for d in [&a, &empty, &b] {
+            std::fs::create_dir(d).unwrap();
+        }
+        let a1 = a.join("a1.jpg");
+        let a2 = a.join("a2.jpg");
+        let b1 = b.join("b1.png");
+        let b2 = b.join("b2.png");
+        for f in [&a1, &a2, &b1, &b2] {
+            std::fs::write(f, b"").unwrap();
+        }
+        assert_eq!(neighbor_folder_image(&a, true, Sort::default()), Some(b1));
+        assert_eq!(neighbor_folder_image(&b, false, Sort::default()), Some(a2));
+        assert_eq!(neighbor_folder_image(&a, false, Sort::default()), None);
+        assert_eq!(neighbor_folder_image(&b, true, Sort::default()), None);
+    }
+    #[test]
+    fn neighbor_cbz_finds_next_and_previous_archives_in_same_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let c1 = root.path().join("vol_1.cbz");
+        let c2 = root.path().join("vol_2.CBZ");
+        let c10 = root.path().join("vol_10.cbz");
+        let img = root.path().join("cover.jpg");
+        for f in [&c1, &c2, &c10, &img] {
+            std::fs::write(f, b"").unwrap();
+        }
+        assert_eq!(neighbor_cbz(&c1, true), Some(c2.clone()));
+        assert_eq!(neighbor_cbz(&c2, true), Some(c10.clone()));
+        assert_eq!(neighbor_cbz(&c10, false), Some(c2.clone()));
+        assert_eq!(neighbor_cbz(&c1, false), None);
+        assert_eq!(neighbor_cbz(&c10, true), None);
+    }
     #[test]
     fn pdf_files_are_ignored_in_folders() {
         for name in ["document.pdf", "DOCUMENT.PDF", "art.eps", "page.ps", "vector.ai"] {
@@ -626,6 +727,11 @@ mod tests {
         assert!(!at_folder_end(0, 1, 3));
         assert!(!at_folder_end(2, -1, 3));
         assert!(!at_folder_end(0, 1, 0));
+        assert!(at_folder_start(0, -1, 3));
+        assert!(at_folder_start(0, -1, 1));
+        assert!(!at_folder_start(2, -1, 3));
+        assert!(!at_folder_start(0, 1, 3));
+        assert!(!at_folder_start(0, -1, 0));
         assert_eq!(next_index(2, 1, 3), 0);
         assert_eq!(next_index(0, -1, 3), 2);
         assert_eq!(next_index(1, 5, 3), 0);

@@ -281,7 +281,7 @@ impl Default for Settings {
             toolbar_buttons: ToolbarButtons::default(),
             show_status_bar: false,
             show_title_bar: true,
-            auto_restart: true,
+            auto_restart: false,
             zoom_top_left: false,
             menu_transparency: 0,
             manual_ratio: [2.0, 1.0],

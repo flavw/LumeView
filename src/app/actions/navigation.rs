@@ -231,12 +231,22 @@ impl App {
         if self.document.files.is_empty() {
             return;
         }
-        if self.document.book.is_none()
-            && !self.settings.auto_restart
-            && model::at_folder_end(self.document.index, delta, self.document.files.len())
-        {
-            self.feedback.dialog = Some(Dialog::FolderEnd { selected: 0 });
-            return;
+        if !self.settings.auto_restart {
+            let at_end = model::at_folder_end(self.document.index, delta, self.document.files.len());
+            let at_start = model::at_folder_start(self.document.index, delta, self.document.files.len());
+            if at_end || at_start {
+                let neighbor = match &self.document.book {
+                    Some(book) => model::neighbor_cbz(&book.source, at_end),
+                    None => self
+                        .document
+                        .path
+                        .as_deref()
+                        .and_then(std::path::Path::parent)
+                        .and_then(|dir| model::neighbor_folder_image(dir, at_end, self.settings.sort)),
+                };
+                self.feedback.dialog = Some(Dialog::FolderEnd { selected: 0, at_start, neighbor });
+                return;
+            }
         }
         self.document.index = model::next_index(self.document.index, delta, self.document.files.len());
         self.request_load(self.document.files[self.document.index].clone());

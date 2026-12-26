@@ -61,6 +61,8 @@ pub(crate) enum Message {
     UpdateChecked(Result<Option<super::dialogs::ReleaseInfo>, String>),
     /// Result of stripping AI metadata from `path` without re-encoding pixels.
     AiMetadataRemoved(PathBuf, error::Result<(bool, Vec<(String, String)>)>),
+    /// Result of writing a clean copy without AI metadata beside `path`.
+    AiMetadataCopied(PathBuf, error::Result<Option<PathBuf>>),
 }
 
 impl App {
@@ -76,6 +78,7 @@ impl App {
                 Message::JpegWritten(result) => Some(result.is_ok()),
                 Message::Restore(result) => Some(result.is_ok()),
                 Message::AiMetadataRemoved(_, result) => Some(result.is_ok()),
+                Message::AiMetadataCopied(_, result) => Some(result.is_ok()),
                 Message::BatchDone(errors) => Some(errors.is_empty()),
                 _ => None,
             };
@@ -168,6 +171,21 @@ impl App {
                             self.toast("No AI metadata found.");
                         }
                     }
+                    Err(error) => self.fail(error),
+                }
+            }
+            Message::AiMetadataCopied(source, result) => {
+                self.background.busy = false;
+                match result {
+                    Ok(Some(_copy)) => {
+                        if self.document.path.as_ref() == Some(&source) {
+                            self.document.files = model::folder_files(&source, self.settings.sort);
+                            self.document.index =
+                                self.document.files.iter().position(|f| f == &source).unwrap_or(0);
+                        }
+                        self.toast("Clean copy saved without AI metadata.");
+                    }
+                    Ok(None) => self.toast("No AI metadata found."),
                     Err(error) => self.fail(error),
                 }
             }

@@ -83,7 +83,7 @@ pub(crate) enum Dialog {
     Panorama(Panorama),
     ManualRatio(ManualRatio),
     Unsaved(Unsaved),
-    FolderEnd { selected: usize },
+    FolderEnd { selected: usize, at_start: bool, neighbor: Option<PathBuf> },
     Rename(Rename),
     Resize(Resize),
     CanvasSize(crate::canvas_size::Dialog),
@@ -135,7 +135,8 @@ impl Dialog {
             Dialog::GoTo(..) => "Go to image",
             Dialog::Panorama(..) => "Create panorama",
             Dialog::Unsaved(..) => "Unsaved changes",
-            Dialog::FolderEnd { .. } => "End of folder",
+            Dialog::FolderEnd { at_start: true, .. } => "Start of folder",
+            Dialog::FolderEnd { at_start: false, .. } => "End of folder",
             Dialog::Rename(..) => "Rename file",
             Dialog::ManualRatio(..) => "Custom aspect ratio",
             Dialog::Resize(..) => "Resize",
@@ -355,7 +356,9 @@ fn show_content(
         Dialog::Saving { close_selected } => confirmations::show_saving(app, ui, close_selected),
         Dialog::GoTo(state) => go_to::show(app, ui, state),
         Dialog::Unsaved(state) => confirmations::show_unsaved(app, ui, state),
-        Dialog::FolderEnd { selected } => confirmations::show_folder_end(app, ui, selected),
+        Dialog::FolderEnd { selected, at_start, neighbor } => {
+            confirmations::show_folder_end(app, ui, selected, *at_start, neighbor.as_deref())
+        }
         Dialog::Rename(state) => rename::show(app, ui, state),
         Dialog::ManualRatio(state) => manual_ratio::show(app, ui, state),
         Dialog::Effect(adjustment) => effect::show(app, ui, adjustment),

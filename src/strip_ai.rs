@@ -5,7 +5,7 @@ use crate::{
     error::{Error, Result},
     publish,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const PNG_SIG: &[u8] = b"\x89PNG\r\n\x1a\n";
 const JXL_SIG: &[u8] = b"\0\0\0\x0cJXL \x0d\x0a\x87\x0a";
@@ -41,6 +41,25 @@ pub fn strip_file(path: &Path) -> Result<bool> {
     staged.as_file().sync_all()?;
     publish::publish(staged, path, publish::Collision::Replace)?;
     Ok(true)
+}
+
+/// Strips AI metadata from `path` into a new `{stem}_clean.{ext}` copy beside the original,
+/// leaving the original untouched. Returns `Ok(Some(dest))` when created, `Ok(None)` when no
+/// AI metadata was found.
+pub fn strip_to_copy(path: &Path) -> Result<Option<PathBuf>> {
+    let data = std::fs::read(path)?;
+    let (cleaned, changed) = strip_bytes(&data)?;
+    if !changed {
+        return Ok(None);
+    }
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = path.extension().unwrap_or_default().to_string_lossy();
+    let suffix = if ext.is_empty() { String::new() } else { format!(".{ext}") };
+    let mut staged = publish::stage_in(dir, &suffix)?;
+    std::io::Write::write_all(&mut staged, &cleaned)?;
+    let dest = publish::publish_numbered(staged, dir, &stem, "clean", &ext)?;
+    Ok(Some(dest))
 }
 
 fn is_ai_png_keyword(keyword: &[u8]) -> bool {
@@ -263,6 +282,21 @@ mod tests {
             image::load_from_memory(&cleaned).unwrap().to_rgba8(),
             image::load_from_memory(&with_exif).unwrap().to_rgba8()
         );
+    }
+
+    #[test]
+    fn strips_png_to_clean_copy_and_preserves_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("art.png");
+        let fixture = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/generation.png"));
+        let original = std::fs::read(fixture).unwrap();
+        std::fs::write(&source, &original).unwrap();
+
+        let copy = strip_to_copy(&source).unwrap().unwrap();
+        assert_eq!(copy, dir.path().join("art_clean.png"));
+        assert_eq!(std::fs::read(&source).unwrap(), original);
+        assert!(crate::generation::png_text(&std::fs::read(&copy).unwrap()).is_empty());
+        assert_eq!(strip_to_copy(&copy).unwrap(), None);
     }
 
     #[test]

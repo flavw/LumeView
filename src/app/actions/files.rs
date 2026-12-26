@@ -165,8 +165,9 @@ impl App {
             .jobs
             .spawn(move || Message::Export(ai_webp::export(&pixels, &path, &prompt, Format::Webp, 80, true)));
     }
-    /// Removes AI metadata from the open file on disk without re-encoding its pixels.
-    pub(crate) fn remove_ai_metadata(&mut self) {
+    /// Removes AI metadata from the open file: saves a `_clean` copy by default, or modifies the
+    /// original in place when `in_place` is true (`Shift+click`).
+    pub(crate) fn remove_ai_metadata(&mut self, in_place: bool) {
         if self.background.busy || self.document.book.is_some() {
             return;
         }
@@ -178,14 +179,20 @@ impl App {
         };
         self.background.busy = true;
         self.background.saves.begin();
-        self.background.jobs.spawn(move || {
-            let result = (|| -> crate::error::Result<(bool, Vec<(String, String)>)> {
-                let removed = crate::strip_ai::strip_file(&path)?;
-                let info = image_details::information(Some(&path), &pixels)?;
-                Ok((removed, info))
-            })();
-            Message::AiMetadataRemoved(path, result)
-        });
+        if in_place {
+            self.background.jobs.spawn(move || {
+                let result = (|| -> crate::error::Result<(bool, Vec<(String, String)>)> {
+                    let removed = crate::strip_ai::strip_file(&path)?;
+                    let info = image_details::information(Some(&path), &pixels)?;
+                    Ok((removed, info))
+                })();
+                Message::AiMetadataRemoved(path, result)
+            });
+        } else {
+            self.background.jobs.spawn(move || {
+                Message::AiMetadataCopied(path.clone(), crate::strip_ai::strip_to_copy(&path))
+            });
+        }
     }
     pub(crate) fn save_original(&mut self) {
         if self.document.image.is_none() || self.background.busy {
@@ -544,6 +551,7 @@ pub(crate) struct BatchJob {
     pub(crate) naming: Option<batch::Naming>,
     pub(crate) convert: bool,
     pub(crate) preserve_ai: bool,
+    pub(crate) strip_ai: bool,
     /// Image edits applied in order after the resize.
     pub(crate) edits: Vec<batch::Edit>,
     /// What to do when an output file already exists.
@@ -562,7 +570,7 @@ pub(crate) struct BatchJob {
 impl BatchJob {
     /// Whether the job only renames files in place.
     fn renames_only(&self) -> bool {
-        !self.convert && self.resize.is_none() && self.edits.is_empty()
+        !self.convert && !self.strip_ai && self.resize.is_none() && self.edits.is_empty()
     }
 }
 
@@ -671,6 +679,28 @@ fn batch_file(
         let Some((target, replace)) = batch_destination(job, &dir, &name, extension, questions)? else {
             continue;
         };
+        if job.strip_ai && !job.convert && job.resize.is_none() && job.edits.is_empty() {
+            let data = std::fs::read(p)?;
+            let (cleaned, changed) = crate::strip_ai::strip_bytes(&data)?;
+            if changed || target != p {
+                let suffix = if extension.is_empty() { String::new() } else { format!(".{extension}") };
+                let mut staged = crate::publish::stage_in(&dir, &suffix)?;
+                std::io::Write::write_all(&mut staged, &cleaned)?;
+                let collision = if replace {
+                    crate::publish::Collision::Replace
+                } else {
+                    crate::publish::Collision::Refuse
+                };
+                crate::publish::publish(staged, &target, collision)?;
+                if job.keep_date {
+                    if let Ok(date) = std::fs::metadata(p).and_then(|m| m.modified()) {
+                        std::fs::File::options().write(true).open(&target)?.set_modified(date)?;
+                    }
+                }
+                written.push(target);
+            }
+            continue;
+        }
         let im = if pages > 1 { backend::load_magick_page(p, None, page)? } else { backend::load(p)? };
         let mut pixels = match job.resize {
             Some(resize) => batch::resized(&im.pixels, resize, job.enlarge)?,
@@ -686,11 +716,14 @@ fn batch_file(
                 &target,
                 job.format,
                 &job.encoding,
-                job.preserve_ai,
+                job.preserve_ai && !job.strip_ai,
                 replace,
             )?;
         } else {
             batch::export_resized_original(&pixels, p, &target, job.encoding.quality, replace)?;
+        }
+        if job.strip_ai {
+            let _ = crate::strip_ai::strip_file(&target);
         }
         if job.keep_date {
             if let Ok(date) = std::fs::metadata(p).and_then(|m| m.modified()) {
@@ -748,6 +781,7 @@ mod tests {
             naming: None,
             convert: true,
             preserve_ai: false,
+            strip_ai: false,
             edits: Vec::new(),
             existing,
             all_pages: false,

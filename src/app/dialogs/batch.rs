@@ -57,6 +57,7 @@ pub(crate) struct BatchOptions {
     format: Format,
     quality: u8,
     preserve_ai: bool,
+    strip_ai: bool,
     resize: bool,
     mode: ResizeMode,
     width: String,
@@ -89,6 +90,7 @@ impl Default for BatchOptions {
             format: Format::Webp,
             quality: 80,
             preserve_ai: false,
+            strip_ai: false,
             resize: false,
             mode: ResizeMode::Pixels,
             width: "1920".into(),
@@ -471,10 +473,19 @@ fn output_options(ui: &mut egui::Ui, state: &mut Batch) {
             ui.radio_value(&mut state.options.existing, option, label);
         }
     });
-    ui.add_enabled(
-        state.options.convert && matches!(state.options.format, Format::Webp | Format::Jxl),
-        egui::Checkbox::new(&mut state.options.preserve_ai, t("Preserve AI parameters (EXIF)")),
-    );
+    if ui
+        .add_enabled(
+            state.options.convert && matches!(state.options.format, Format::Webp | Format::Jxl),
+            egui::Checkbox::new(&mut state.options.preserve_ai, t("Preserve AI parameters (EXIF)")),
+        )
+        .changed()
+        && state.options.preserve_ai
+    {
+        state.options.strip_ai = false;
+    }
+    if ui.checkbox(&mut state.options.strip_ai, t("Remove AI metadata")).changed() && state.options.strip_ai {
+        state.options.preserve_ai = false;
+    }
     ui.add_enabled(
         !state.options.beside_source,
         egui::Checkbox::new(&mut state.options.mirror, t("Recreate the subfolders in the output folder")),
@@ -731,7 +742,7 @@ fn run_button(app: &mut App, ui: &mut egui::Ui, state: &mut Batch) -> Outcome {
     let resize = state.options.resize.then(|| state.resize_option()).flatten();
     let naming = state.options.rename.then(|| state.naming()).flatten();
     let has_edits = has_any_edit(&state.options.edits);
-    let writes = state.options.convert || state.options.resize || has_edits;
+    let writes = state.options.convert || state.options.resize || has_edits || state.options.strip_ai;
     let valid = !state.files.is_empty()
         && (writes || state.options.rename)
         && (!writes || state.options.beside_source || state.options.dest.is_dir())
@@ -763,7 +774,8 @@ fn run_button(app: &mut App, ui: &mut egui::Ui, state: &mut Batch) -> Outcome {
             enlarge: state.options.enlarge,
             naming,
             convert: state.options.convert,
-            preserve_ai: state.options.preserve_ai,
+            preserve_ai: state.options.preserve_ai && !state.options.strip_ai,
+            strip_ai: state.options.strip_ai,
             edits,
             existing: state.options.existing,
             all_pages: state.options.all_pages,

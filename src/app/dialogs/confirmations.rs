@@ -129,10 +129,31 @@ pub(super) fn show_unsaved(app: &mut App, ui: &mut egui::Ui, state: &mut Unsaved
     outcome
 }
 
-/// Offers to restart the folder or open another image after the last one.
-pub(super) fn show_folder_end(app: &mut App, ui: &mut egui::Ui, selected: &mut usize) -> Outcome {
+/// Offers to wrap around the folder, open a sibling folder, open another image or close the app
+/// when reaching either end (including CBZ archives).
+pub(super) fn show_folder_end(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    selected: &mut usize,
+    at_start: bool,
+    neighbor: Option<&std::path::Path>,
+) -> Outcome {
     let ctx = &ui.ctx().clone();
     let mut outcome = Outcome::Keep;
+    let mut actions: Vec<(&str, usize)> = vec![("Restart", 0)];
+    if neighbor.is_some() {
+        let label = match (app.document.book.is_some(), at_start) {
+            (true, true) => "Open previous file",
+            (true, false) => "Open next file",
+            (false, true) => "Open previous folder",
+            (false, false) => "Open next folder",
+        };
+        actions.push((label, 1));
+    }
+    actions.push(("Open another image", 2));
+    actions.push(("Close app", 3));
+    actions.push(("Cancel", 4));
+    let count = actions.len();
     let (next, previous, enter) = ctx.input_mut(|i| {
         let next = i.consume_key(egui::Modifiers::NONE, Key::Tab)
             || i.consume_key(egui::Modifiers::NONE, Key::ArrowRight)
@@ -144,30 +165,51 @@ pub(super) fn show_folder_end(app: &mut App, ui: &mut egui::Ui, selected: &mut u
         (next, previous, enter)
     });
     if next {
-        *selected = (*selected + 1) % 3;
+        *selected = (*selected + 1) % count;
     }
     if previous {
-        *selected = (*selected + 2) % 3;
+        *selected = (*selected + count - 1) % count;
     }
-    ui.set_width(450.0);
-    ui.label(egui::RichText::new(t("You have reached the last image in this folder.")).strong().size(17.0));
-    ui.label(t("Return to the first image or open another image?"));
+    if *selected >= count {
+        *selected = 0;
+    }
+    ui.set_width(520.0);
+    let (heading, body) = if at_start {
+        (
+            "You have reached the first image in this folder.",
+            "Return to the last image or open another image?",
+        )
+    } else {
+        (
+            "You have reached the last image in this folder.",
+            "Return to the first image or open another image?",
+        )
+    };
+    ui.label(egui::RichText::new(t(heading)).strong().size(17.0));
+    ui.label(t(body));
     ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        for (n, label) in ["Restart", "Open another image", "Cancel"].iter().enumerate() {
+    ui.horizontal_wrapped(|ui| {
+        for (n, &(label, id)) in actions.iter().enumerate() {
             let button = ui.button(t(label));
             if *selected == n {
                 button.request_focus();
             }
             if button.clicked() || (enter && *selected == n) {
                 outcome = Outcome::Close;
-                match n {
+                match id {
                     0 => {
-                        app.document.index = 0;
-                        app.request_load(app.document.files[0].clone());
+                        let target = if at_start { app.document.files.len().saturating_sub(1) } else { 0 };
+                        app.document.index = target;
+                        app.request_load(app.document.files[target].clone());
                         app.slideshow.last_advance = Instant::now();
                     }
-                    1 => app.choose_open(),
+                    1 => {
+                        if let Some(path) = neighbor {
+                            app.open(path.to_path_buf());
+                        }
+                    }
+                    2 => app.choose_open(),
+                    3 => app.close_program(ctx),
                     _ => {}
                 }
             }
