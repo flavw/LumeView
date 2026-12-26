@@ -117,7 +117,7 @@ fn draw_file_glyph(glyph: &Glyph, label: &str) -> bool {
             rect(6., 2., 8., 6.);
             rect(6., 11., 8., 7.);
         }
-        "Move to recycle bin" => {
+        "Move to recycle bin" | "Remove AI metadata" => {
             rect(5., 6., 10., 12.);
             line(&[(3., 4.), (17., 4.)]);
             line(&[(7., 2.), (13., 2.)]);

@@ -178,7 +178,6 @@ impl Dialog {
             Dialog::Delete(..) => Some((dialog_art::Kind::Delete, 440.0)),
             Dialog::Rename(..) => Some((dialog_art::Kind::Rename, 400.0)),
             Dialog::Settings => Some((dialog_art::Kind::Preferences, 760.0)),
-            Dialog::Batch(..) => Some((dialog_art::Kind::Batch, 620.0)),
             Dialog::WrongExtension(..) => Some((dialog_art::Kind::Rename, 440.0)),
             _ => None,
         }
@@ -205,6 +204,9 @@ impl App {
         let artwork = art_kind.map(|(kind, width)| (self.dialog_art.texture(ctx, kind), width));
         let shortcuts_art =
             matches!(dialog, Dialog::Help).then(|| self.dialog_art.texture(ctx, dialog_art::Kind::Shortcuts));
+        let batch_art =
+            matches!(dialog, Dialog::Batch(..)).then(|| self.dialog_art.texture(ctx, dialog_art::Kind::Batch));
+        let batch_width = (ctx.screen_rect().width() - 48.0).clamp(640.0, 1040.0);
         let information_width = (ctx.screen_rect().width() - 64.0).clamp(120.0, 760.0);
         let information_height = (ctx.screen_rect().height() - 220.0).clamp(80.0, 480.0);
         egui::Window::new(t(title))
@@ -216,11 +218,19 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_max_width(
                     artwork.as_ref().map(|(_, width)| *width + dialog_art::DISPLAY_SIZE + 16.0).unwrap_or(
-                        if matches!(dialog, Dialog::Information) { information_width } else { 650.0 },
+                        if matches!(dialog, Dialog::Information) {
+                            information_width
+                        } else if matches!(dialog, Dialog::Batch(..)) {
+                            batch_width
+                        } else {
+                            650.0
+                        },
                     ),
                 );
                 if matches!(dialog, Dialog::Information) {
                     ui.set_width(information_width);
+                } else if matches!(dialog, Dialog::Batch(..)) {
+                    ui.set_width(batch_width);
                 }
                 ui.spacing_mut().item_spacing = Vec2::new(10.0, 10.0);
                 ui.spacing_mut().button_padding = Vec2::new(14.0, 7.0);
@@ -239,6 +249,7 @@ impl App {
                         information_width,
                         information_height,
                         shortcuts_art.as_ref(),
+                        batch_art.as_ref(),
                     );
                     if outcome == Outcome::Close {
                         keep = false;
@@ -338,6 +349,7 @@ fn show_content(
     information_width: f32,
     information_height: f32,
     shortcuts_art: Option<&egui::TextureHandle>,
+    batch_art: Option<&egui::TextureHandle>,
 ) -> Outcome {
     match dialog {
         Dialog::Saving { close_selected } => confirmations::show_saving(app, ui, close_selected),
@@ -380,7 +392,7 @@ fn show_content(
         Dialog::Help => help::show(ui, shortcuts_art),
         Dialog::Search(state) => search::show(app, ui, state),
         Dialog::Panorama(state) => panorama::show(app, ui, state),
-        Dialog::Batch(state) => batch::show(app, ui, state),
+        Dialog::Batch(state) => batch::show(app, ui, state, batch_art),
         Dialog::UpdateCheck(state) => update::show(ui, state),
     }
 }

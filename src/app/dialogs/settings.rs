@@ -204,6 +204,7 @@ fn shortcuts(app: &mut App, ui: &mut egui::Ui) {
 
 /// Interface language.
 fn language(app: &mut App, ui: &mut egui::Ui) {
+    crate::ui_fonts::ensure_cjk_fallback(ui.ctx());
     ui.heading(t("Language"));
     ui.separator();
     ui.radio_value(&mut app.settings.language, Language::German, "Deutsch");

@@ -165,6 +165,28 @@ impl App {
             .jobs
             .spawn(move || Message::Export(ai_webp::export(&pixels, &path, &prompt, Format::Webp, 80, true)));
     }
+    /// Removes AI metadata from the open file on disk without re-encoding its pixels.
+    pub(crate) fn remove_ai_metadata(&mut self) {
+        if self.background.busy || self.document.book.is_some() {
+            return;
+        }
+        let Some(path) = self.document.path.clone() else {
+            return;
+        };
+        let Some(pixels) = self.document.image.clone() else {
+            return;
+        };
+        self.background.busy = true;
+        self.background.saves.begin();
+        self.background.jobs.spawn(move || {
+            let result = (|| -> crate::error::Result<(bool, Vec<(String, String)>)> {
+                let removed = crate::strip_ai::strip_file(&path)?;
+                let info = image_details::information(Some(&path), &pixels)?;
+                Ok((removed, info))
+            })();
+            Message::AiMetadataRemoved(path, result)
+        });
+    }
     pub(crate) fn save_original(&mut self) {
         if self.document.image.is_none() || self.background.busy {
             return;

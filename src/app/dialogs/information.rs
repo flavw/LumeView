@@ -41,6 +41,7 @@ pub(super) fn show(
                 }
             }
             Some(information_panel::Action::SaveAiWebp) => app.export_ai_webp(),
+            Some(information_panel::Action::RemoveAiMetadata) => app.remove_ai_metadata(),
             None => {}
         }
     });

@@ -9,7 +9,7 @@ use crate::{
     i18n::t,
     platform, selection, text_layer, text_style,
 };
-use eframe::egui;
+use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use image::RgbaImage;
 use std::{
     path::{Path, PathBuf},
@@ -170,21 +170,26 @@ impl Batch {
 /// The profile chooser: loading a profile replaces every option; the options can be stored
 /// under a name or a stored profile removed.
 fn profiles(app: &mut App, ui: &mut egui::Ui, state: &mut Batch) {
-    ui.horizontal(|ui| {
-        ui.label(t("Profile"));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new(t("Profile")).strong());
+        let selected_label =
+            if state.profile_name.trim().is_empty() { "…" } else { state.profile_name.trim() };
         let mut chosen = None;
-        egui::ComboBox::from_id_salt("batch-profile").selected_text("…").show_ui(ui, |ui| {
-            for (index, profile) in app.settings.batch_profiles.iter().enumerate() {
-                if ui.selectable_label(false, &profile.name).clicked() {
-                    chosen = Some(index);
+        egui::ComboBox::from_id_salt("batch-profile")
+            .width(150.0)
+            .selected_text(selected_label)
+            .show_ui(ui, |ui| {
+                for (index, profile) in app.settings.batch_profiles.iter().enumerate() {
+                    if ui.selectable_label(false, &profile.name).clicked() {
+                        chosen = Some(index);
+                    }
                 }
-            }
-        });
+            });
         if let Some(profile) = chosen.map(|i| app.settings.batch_profiles[i].clone()) {
             state.options = profile.options;
             state.profile_name = profile.name;
         }
-        ui.add(egui::TextEdit::singleline(&mut state.profile_name).desired_width(140.0).hint_text(t("Name")));
+        ui.add(egui::TextEdit::singleline(&mut state.profile_name).desired_width(160.0).hint_text(t("Name")));
         let name = state.profile_name.trim().to_owned();
         if ui.add_enabled(!name.is_empty(), egui::Button::new(t("Save profile"))).clicked() {
             let profile = BatchProfile { name: name.clone(), options: state.options.clone() };
@@ -199,32 +204,125 @@ fn profiles(app: &mut App, ui: &mut egui::Ui, state: &mut Batch) {
             app.settings.batch_profiles.retain(|p| p.name != name);
         }
     });
-    ui.separator();
+}
+
+/// Paints a subtle translucent card background for a section while keeping the cat art visible.
+fn section_frame(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+    let fill = ui.visuals().faint_bg_color.gamma_multiply(0.55);
+    let stroke = egui::Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color);
+    egui::Frame::NONE
+        .fill(fill)
+        .stroke(stroke)
+        .corner_radius(6)
+        .inner_margin(10.0)
+        .show(ui, add_contents);
 }
 
 /// Collects files and options and starts the batch job.
-pub(super) fn show(app: &mut App, ui: &mut egui::Ui, state: &mut Batch) -> Outcome {
-    let mut outcome = Outcome::Keep;
-    ui.set_width(600.0);
-    egui::ScrollArea::vertical().max_height(ui.ctx().screen_rect().height() * 0.7).show(ui, |ui| {
-        profiles(app, ui, state);
-        input_list(app, ui, state);
-        output_options(ui, state);
-        egui::CollapsingHeader::new(t("Resize"))
-            .default_open(state.options.resize)
-            .show(ui, |ui| resize_options(ui, state));
-        egui::CollapsingHeader::new(t("Edits applied to every image")).show(ui, |ui| edit_options(ui, state));
-        egui::CollapsingHeader::new(t("Rename"))
-            .default_open(state.options.rename)
-            .show(ui, |ui| rename_options(ui, state));
-        outcome = run_button(app, ui, state);
+pub(super) fn show(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    state: &mut Batch,
+    batch_art: Option<&egui::TextureHandle>,
+) -> Outcome {
+    let width = ui.available_width().clamp(620.0, 1008.0);
+    ui.set_width(width);
+    // Anchor the full-color Lume artwork in the bottom-right corner strictly above the Run batch
+    // divider line (measured from the previous frame so it never overlaps the separator or button).
+    let divider_id = egui::Id::new("batch_run_divider_y");
+    if let Some(texture) = batch_art {
+        let content_rect = ui.available_rect_before_wrap();
+        let divider_y = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(divider_id))
+            .unwrap_or(content_rect.bottom() - 56.0);
+        let art_size = crate::dialog_art::DISPLAY_SIZE.min(content_rect.width() * 0.38);
+        let art_rect = Rect::from_min_size(
+            Pos2::new(content_rect.right() - art_size - 4.0, (divider_y - art_size - 6.0).max(content_rect.top())),
+            Vec2::splat(art_size),
+        );
+        ui.painter().image(
+            texture.id(),
+            art_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    }
+
+    profiles(app, ui, state);
+    ui.add_space(2.0);
+
+    let gap = 12.0_f32;
+    let left_width = ((width - gap) * 0.46).round();
+    let right_width = (width - gap - left_width).max(320.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        ui.vertical(|ui| {
+            ui.set_width(left_width);
+            section_frame(ui, |ui| {
+                ui.set_width((left_width - 20.0).max(200.0));
+                input_list(app, ui, state);
+            });
+            ui.add_space(8.0);
+            section_frame(ui, |ui| {
+                ui.set_width((left_width - 20.0).max(200.0));
+                output_options(ui, state);
+            });
+        });
+        ui.vertical(|ui| {
+            ui.set_width(right_width);
+            section_frame(ui, |ui| {
+                ui.set_width((right_width - 20.0).max(260.0));
+                egui::CollapsingHeader::new(egui::RichText::new(t("Resize")).strong())
+                    .default_open(state.options.resize)
+                    .show(ui, |ui| resize_options(ui, state));
+            });
+            ui.add_space(8.0);
+            section_frame(ui, |ui| {
+                ui.set_width((right_width - 20.0).max(260.0));
+                egui::CollapsingHeader::new(egui::RichText::new(t("Edits applied to every image")).strong())
+                    .default_open(has_any_edit(&state.options.edits))
+                    .show(ui, |ui| edit_options(ui, state));
+            });
+            ui.add_space(8.0);
+            section_frame(ui, |ui| {
+                ui.set_width((right_width - 20.0).max(260.0));
+                egui::CollapsingHeader::new(egui::RichText::new(t("Rename")).strong())
+                    .default_open(state.options.rename)
+                    .show(ui, |ui| rename_options(ui, state));
+            });
+        });
     });
-    outcome
+
+    ui.add_space(6.0);
+    let divider_y = ui.cursor().top();
+    ui.ctx().data_mut(|d| d.insert_temp(divider_id, divider_y));
+    run_button(app, ui, state)
+}
+
+/// Draws a crisp vector up/down triangle button so it renders cleanly regardless of font glyphs.
+fn arrow_button(ui: &mut egui::Ui, enabled: bool, up: bool, size: Vec2) -> bool {
+    let response = ui.add_enabled(enabled, egui::Button::new("").min_size(size));
+    let rect = response.rect;
+    let color = ui.style().interact(&response).fg_stroke.color;
+    let c = rect.center();
+    let dx = 4.5_f32;
+    let dy = 3.5_f32;
+    let points = if up {
+        vec![Pos2::new(c.x, c.y - dy), Pos2::new(c.x - dx, c.y + dy), Pos2::new(c.x + dx, c.y + dy)]
+    } else {
+        vec![Pos2::new(c.x, c.y + dy), Pos2::new(c.x - dx, c.y - dy), Pos2::new(c.x + dx, c.y - dy)]
+    };
+    ui.painter().add(egui::Shape::convex_polygon(points, color, egui::Stroke::NONE));
+    response.clicked()
 }
 
 /// The list of images with its editing buttons.
 fn input_list(app: &App, ui: &mut egui::Ui, state: &mut Batch) {
-    ui.label(format!("{} {}", state.files.len(), t("images selected")));
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(format!("{} {}", state.files.len(), t("images selected"))).strong());
+    });
+    ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
     ui.horizontal_wrapped(|ui| {
         if ui.button(t("Add images")).clicked() {
             if let Some(f) = platform::file_dialog().pick_files() {
@@ -236,46 +334,65 @@ fn input_list(app: &App, ui: &mut egui::Ui, state: &mut Batch) {
                 state.files.extend(batch::images_in(&folder, state.options.subfolders));
             }
         }
-        ui.checkbox(&mut state.options.subfolders, t("With subfolders"));
         if ui.button(t("Use images from current folder")).clicked() {
             state.files = app.document.files.clone();
         }
+        ui.checkbox(&mut state.options.subfolders, t("With subfolders"));
     });
-    ui.horizontal_wrapped(|ui| {
-        let selected = state.selected.filter(|&i| i < state.files.len());
-        if ui.add_enabled(selected.is_some(), egui::Button::new(t("Remove"))).clicked() {
+    let row_gap = 6.0_f32;
+    let row_height = 26.0_f32;
+    let selected = state.selected.filter(|&i| i < state.files.len());
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = row_gap;
+        let avail = ui.available_width();
+        let arrow_w = 28.0_f32;
+        let text_w = ((avail - 2.0 * arrow_w - 3.0 * row_gap) * 0.5).max(80.0);
+        if ui
+            .add_enabled(selected.is_some(), egui::Button::new(t("Remove")).min_size(Vec2::new(text_w, row_height)))
+            .clicked()
+        {
             if let Some(i) = selected {
                 state.files.remove(i);
                 state.selected = None;
             }
         }
-        if ui.add_enabled(selected.is_some_and(|i| i > 0), egui::Button::new("▲")).clicked() {
+        if arrow_button(ui, selected.is_some_and(|i| i > 0), true, Vec2::new(arrow_w, row_height)) {
             if let Some(i) = selected {
                 state.files.swap(i, i - 1);
                 state.selected = Some(i - 1);
             }
         }
-        if ui
-            .add_enabled(selected.is_some_and(|i| i + 1 < state.files.len()), egui::Button::new("▼"))
-            .clicked()
-        {
+        if arrow_button(
+            ui,
+            selected.is_some_and(|i| i + 1 < state.files.len()),
+            false,
+            Vec2::new(arrow_w, row_height),
+        ) {
             if let Some(i) = selected {
                 state.files.swap(i, i + 1);
                 state.selected = Some(i + 1);
             }
         }
-        if ui.button(t("Sort by name")).clicked() {
+        if ui.add_sized([text_w, row_height], egui::Button::new(t("Sort by name"))).clicked() {
             state.files.sort_by_cached_key(|p| crate::model::natural_key(&p.to_string_lossy()));
         }
-        if ui.button(t("Clear the list")).clicked() {
+    });
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = row_gap;
+        let btn_w = ((ui.available_width() - 2.0 * row_gap) / 3.0).max(80.0);
+        let btn_size = Vec2::new(btn_w, row_height);
+        if ui.add_sized(btn_size, egui::Button::new(t("Clear the list"))).clicked() {
             state.files.clear();
         }
-        if ui.button(t("Load list")).clicked() {
+        if ui.add_sized(btn_size, egui::Button::new(t("Load list"))).clicked() {
             if let Some(list) = platform::file_dialog().add_filter("TXT", &["txt"]).pick_file() {
                 state.files.extend(batch::read_list(&list).unwrap_or_default());
             }
         }
-        if ui.add_enabled(!state.files.is_empty(), egui::Button::new(t("Save list"))).clicked() {
+        if ui
+            .add_enabled(!state.files.is_empty(), egui::Button::new(t("Save list")).min_size(btn_size))
+            .clicked()
+        {
             if let Some(list) =
                 platform::file_dialog().set_file_name("images.txt").add_filter("TXT", &["txt"]).save_file()
             {
@@ -284,23 +401,31 @@ fn input_list(app: &App, ui: &mut egui::Ui, state: &mut Batch) {
             }
         }
     });
-    egui::ScrollArea::vertical().id_salt("batch-files").max_height(120.0).show(ui, |ui| {
-        for (index, path) in state.files.iter().enumerate() {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            if ui
-                .selectable_label(state.selected == Some(index), name)
-                .on_hover_text(path.display().to_string())
-                .clicked()
-            {
-                state.selected = Some(index);
-            }
-        }
-    });
-    ui.separator();
+    egui::Frame::NONE
+        .fill(ui.visuals().extreme_bg_color.gamma_multiply(0.55))
+        .corner_radius(4)
+        .inner_margin(4.0)
+        .show(ui, |ui| {
+            ui.set_min_height(135.0);
+            egui::ScrollArea::vertical().id_salt("batch-files").max_height(175.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                for (index, path) in state.files.iter().enumerate() {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    if ui
+                        .selectable_label(state.selected == Some(index), name)
+                        .on_hover_text(path.display().to_string())
+                        .clicked()
+                    {
+                        state.selected = Some(index);
+                    }
+                }
+            });
+        });
 }
 
 /// Output folder, format and file handling.
 fn output_options(ui: &mut egui::Ui, state: &mut Batch) {
+    ui.spacing_mut().item_spacing.y = 5.0;
     ui.checkbox(&mut state.options.beside_source, t("Save beside each source image"));
     if !state.options.beside_source {
         ui.horizontal(|ui| {
@@ -316,26 +441,26 @@ fn output_options(ui: &mut egui::Ui, state: &mut Batch) {
             .on_hover_text(state.options.dest.display().to_string());
         });
     }
-    ui.checkbox(&mut state.options.convert, t("Convert images"));
-    if state.options.convert {
-        ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut state.options.convert, t("Convert images"));
+        if state.options.convert {
             ui.label(t("Format"));
-            egui::ComboBox::from_id_salt("batch-format").selected_text(state.options.format.name()).show_ui(
-                ui,
-                |ui| {
+            egui::ComboBox::from_id_salt("batch-format")
+                .width(120.0)
+                .selected_text(state.options.format.name())
+                .show_ui(ui, |ui| {
                     for format in Format::ALL {
                         ui.selectable_value(&mut state.options.format, format, format.name());
                     }
-                },
-            );
-        });
+                });
+        }
+    });
+    if state.options.convert {
         ui.small(t("The format options are those last chosen in the Save dialog."));
     }
-    ui.add(egui::Slider::new(&mut state.options.quality, 1..=100).text(t("Quality")));
-    ui.add_enabled(
-        state.options.convert && matches!(state.options.format, Format::Webp | Format::Jxl),
-        egui::Checkbox::new(&mut state.options.preserve_ai, t("Preserve AI parameters (EXIF)")),
-    );
+    ui.horizontal(|ui| {
+        ui.add(egui::Slider::new(&mut state.options.quality, 1..=100).text(t("Quality")));
+    });
     ui.horizontal_wrapped(|ui| {
         ui.label(t("If a file already exists"));
         for (option, label) in [
@@ -347,19 +472,23 @@ fn output_options(ui: &mut egui::Ui, state: &mut Batch) {
         }
     });
     ui.add_enabled(
+        state.options.convert && matches!(state.options.format, Format::Webp | Format::Jxl),
+        egui::Checkbox::new(&mut state.options.preserve_ai, t("Preserve AI parameters (EXIF)")),
+    );
+    ui.add_enabled(
         !state.options.beside_source,
         egui::Checkbox::new(&mut state.options.mirror, t("Recreate the subfolders in the output folder")),
     );
     ui.checkbox(&mut state.options.all_pages, t("Every page of multipage files (TIFF, PDF)"));
+    ui.checkbox(&mut state.options.keep_date, t("Keep the original file date"));
     ui.checkbox(&mut state.options.log, t("Write a log file"));
     ui.checkbox(&mut state.options.delete_originals, t("Move the originals to the recycle bin afterwards"));
-    ui.checkbox(&mut state.options.keep_date, t("Keep the original file date"));
-    ui.separator();
 }
 
 /// Resize mode and its fields.
 fn resize_options(ui: &mut egui::Ui, state: &mut Batch) {
-    ui.checkbox(&mut state.options.resize, t("Batch resize"));
+    ui.spacing_mut().item_spacing.y = 5.0;
+    ui.checkbox(&mut state.options.resize, egui::RichText::new(t("Batch resize")).strong());
     if !state.options.resize {
         return;
     }
@@ -374,41 +503,42 @@ fn resize_options(ui: &mut egui::Ui, state: &mut Batch) {
             ui.radio_value(&mut state.options.mode, mode, label);
         }
     });
-    if state.options.mode == ResizeMode::Pixels {
-        ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        if state.options.mode == ResizeMode::Pixels {
             ui.label(t("Width"));
-            ui.add(egui::TextEdit::singleline(&mut state.options.width).desired_width(80.0));
+            ui.add(egui::TextEdit::singleline(&mut state.options.width).desired_width(72.0));
             ui.label(t("Height"));
-            ui.add(egui::TextEdit::singleline(&mut state.options.height).desired_width(80.0));
-        });
-        ui.checkbox(&mut state.options.proportional, t("Keep aspect ratio"));
-    } else {
-        ui.add(egui::TextEdit::singleline(&mut state.options.value).desired_width(80.0));
-    }
-    ui.checkbox(&mut state.options.enlarge, t("Also enlarge smaller images"));
+            ui.add(egui::TextEdit::singleline(&mut state.options.height).desired_width(72.0));
+            ui.checkbox(&mut state.options.proportional, t("Keep aspect ratio"));
+        } else {
+            ui.add(egui::TextEdit::singleline(&mut state.options.value).desired_width(80.0));
+        }
+        ui.checkbox(&mut state.options.enlarge, t("Also enlarge smaller images"));
+    });
 }
 
 /// The edits applied to every image.
 fn edit_options(ui: &mut egui::Ui, state: &mut Batch) {
+    ui.spacing_mut().item_spacing.y = 4.0;
     let edits = &mut state.options.edits;
-    ui.checkbox(&mut edits.auto_levels, t("Auto-adjust colors"));
-    ui.checkbox(&mut edits.corrections, t("Color corrections (as last set in the Effects dialog)"));
-    ui.checkbox(&mut edits.grayscale, t("Black and white"));
-    ui.checkbox(&mut edits.negative, t("Negative"));
-    ui.checkbox(&mut edits.sharpen, t("Sharpen"));
-    ui.checkbox(&mut edits.autocrop, t("Auto crop borders"));
+    ui.columns(2, |columns| {
+        columns[0].checkbox(&mut edits.auto_levels, t("Auto-adjust colors"));
+        columns[0].checkbox(&mut edits.grayscale, t("Black and white"));
+        columns[0].checkbox(&mut edits.sharpen, t("Sharpen"));
+        columns[0].checkbox(&mut edits.flip_horizontal, t("Flip horizontally"));
+        columns[1].checkbox(&mut edits.negative, t("Negative"));
+        columns[1].checkbox(&mut edits.autocrop, t("Auto crop borders"));
+        columns[1].checkbox(&mut edits.flip_vertical, t("Flip vertically"));
+    });
     ui.horizontal(|ui| {
         ui.label(t("Rotate"));
         for degrees in [0, 90, 180, 270] {
             ui.radio_value(&mut edits.rotate, degrees, format!("{degrees}°"));
         }
     });
-    ui.horizontal(|ui| {
-        ui.checkbox(&mut edits.flip_horizontal, t("Flip horizontally"));
-        ui.checkbox(&mut edits.flip_vertical, t("Flip vertically"));
-    });
+    ui.checkbox(&mut edits.corrections, t("Color corrections (as last set in the Effects dialog)"));
     ui.checkbox(&mut edits.frame, t("Border / frame (as last set in the Transform dialog)"));
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let mut on = edits.watermark.is_some();
         if ui.checkbox(&mut on, t("Watermark image")).changed() {
             edits.watermark = if on {
@@ -429,21 +559,20 @@ fn edit_options(ui: &mut egui::Ui, state: &mut Batch) {
 
 /// Pattern, counter and replacements, with a preview of the first names.
 fn rename_options(ui: &mut egui::Ui, state: &mut Batch) {
-    ui.checkbox(&mut state.options.rename, t("Batch rename"));
+    ui.spacing_mut().item_spacing.y = 4.0;
+    ui.checkbox(&mut state.options.rename, egui::RichText::new(t("Batch rename")).strong());
     if !state.options.rename {
         return;
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(t("Pattern"));
-        ui.add(egui::TextEdit::singleline(&mut state.options.pattern).desired_width(220.0));
+        ui.add(egui::TextEdit::singleline(&mut state.options.pattern).desired_width(190.0));
+        ui.label(t("Starting number"));
+        ui.add(egui::TextEdit::singleline(&mut state.options.start).desired_width(54.0));
+        ui.label(t("Step"));
+        ui.add(egui::TextEdit::singleline(&mut state.options.step).desired_width(44.0));
     });
     ui.small(t("$N original name, # digits of the counter (### = 001), $E date taken, $D today."));
-    ui.horizontal(|ui| {
-        ui.label(t("Starting number"));
-        ui.add(egui::TextEdit::singleline(&mut state.options.start).desired_width(70.0));
-        ui.label(t("Step"));
-        ui.add(egui::TextEdit::singleline(&mut state.options.step).desired_width(50.0));
-    });
     for (find, replace) in &mut state.options.replacements {
         ui.horizontal(|ui| {
             ui.label(t("Replace"));
@@ -457,7 +586,7 @@ fn rename_options(ui: &mut egui::Ui, state: &mut Batch) {
             Some(naming) => state
                 .files
                 .iter()
-                .take(8)
+                .take(6)
                 .enumerate()
                 .map(|(n, p)| {
                     let extension = if state.options.convert {
@@ -580,31 +709,43 @@ fn corner_text(image: &RgbaImage, path: &Path, font: &ab_glyph::FontArc, text: &
     result
 }
 
+fn has_any_edit(edits: &Edits) -> bool {
+    edits.auto_levels
+        || edits.corrections
+        || edits.grayscale
+        || edits.negative
+        || edits.sharpen
+        || edits.autocrop
+        || edits.rotate != 0
+        || edits.flip_horizontal
+        || edits.flip_vertical
+        || edits.frame
+        || edits.watermark.is_some()
+        || !edits.text.trim().is_empty()
+}
+
 /// Validates the options and starts the job.
 fn run_button(app: &mut App, ui: &mut egui::Ui, state: &mut Batch) -> Outcome {
     ui.separator();
-    ui.add(egui::Slider::new(&mut state.options.threads, 1..=16).text(t("Images processed at once")));
+    let mut clicked = false;
     let resize = state.options.resize.then(|| state.resize_option()).flatten();
     let naming = state.options.rename.then(|| state.naming()).flatten();
-    let has_edits = state.options.edits.auto_levels
-        || state.options.edits.corrections
-        || state.options.edits.grayscale
-        || state.options.edits.negative
-        || state.options.edits.sharpen
-        || state.options.edits.autocrop
-        || state.options.edits.rotate != 0
-        || state.options.edits.flip_horizontal
-        || state.options.edits.flip_vertical
-        || state.options.edits.frame
-        || state.options.edits.watermark.is_some()
-        || !state.options.edits.text.trim().is_empty();
+    let has_edits = has_any_edit(&state.options.edits);
     let writes = state.options.convert || state.options.resize || has_edits;
     let valid = !state.files.is_empty()
         && (writes || state.options.rename)
         && (!writes || state.options.beside_source || state.options.dest.is_dir())
         && (!state.options.rename || naming.is_some())
         && (!state.options.resize || resize.is_some());
-    if ui.add_enabled(valid, egui::Button::new(t("Run batch"))).clicked() {
+    ui.horizontal(|ui| {
+        ui.add(egui::Slider::new(&mut state.options.threads, 1..=16).text(t("Images processed at once")));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let button =
+                egui::Button::new(egui::RichText::new(t("Run batch")).strong()).min_size(Vec2::new(140.0, 30.0));
+            clicked = ui.add_enabled(valid, button).clicked();
+        });
+    });
+    if clicked {
         let edits = match build_edits(app, &state.options.edits) {
             Ok(edits) => edits,
             Err(error) => {

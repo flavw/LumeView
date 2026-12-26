@@ -17,6 +17,7 @@ pub enum Action {
     Copy { text: String, notice: &'static str },
     OpenFolder(PathBuf),
     SaveAiWebp,
+    RemoveAiMetadata,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -149,6 +150,17 @@ pub fn show(ui: &mut egui::Ui, rows: &[(String, String)], busy: bool) -> Option<
                 {
                     action = Some(Action::SaveAiWebp);
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .scope(|ui| {
+                            ui.spacing_mut().interact_size.y = 28.0;
+                            icons::tool_button(ui, "Remove AI metadata", !busy)
+                        })
+                        .inner
+                    {
+                        action = Some(Action::RemoveAiMetadata);
+                    }
+                });
             });
             ui.add_space(4.0);
 

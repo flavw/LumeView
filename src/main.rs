@@ -44,6 +44,7 @@ mod selection;
 mod sheets;
 mod shortcuts;
 mod slideshow;
+mod strip_ai;
 mod text_layer;
 mod text_style;
 mod tiles;

@@ -59,6 +59,8 @@ pub(crate) enum Message {
     WatchEnded,
     /// Result of an on-demand update check against GitHub Releases.
     UpdateChecked(Result<Option<super::dialogs::ReleaseInfo>, String>),
+    /// Result of stripping AI metadata from `path` without re-encoding pixels.
+    AiMetadataRemoved(PathBuf, error::Result<(bool, Vec<(String, String)>)>),
 }
 
 impl App {
@@ -73,6 +75,7 @@ impl App {
                 Message::PagesSaved(_, result) => Some(result.is_ok()),
                 Message::JpegWritten(result) => Some(result.is_ok()),
                 Message::Restore(result) => Some(result.is_ok()),
+                Message::AiMetadataRemoved(_, result) => Some(result.is_ok()),
                 Message::BatchDone(errors) => Some(errors.is_empty()),
                 _ => None,
             };
@@ -148,6 +151,24 @@ impl App {
                         Err(error) => super::dialogs::UpdateCheck::Failed(error),
                     };
                     self.feedback.dialog = Some(Dialog::UpdateCheck(state));
+                }
+            }
+            Message::AiMetadataRemoved(path, result) => {
+                self.background.busy = false;
+                match result {
+                    Ok((removed, info)) => {
+                        if self.document.path.as_ref() == Some(&path) {
+                            self.document.image_info = info;
+                            self.document.file_bytes = std::fs::metadata(&path).ok().map(|m| m.len());
+                        }
+                        if removed {
+                            self.loader.invalidate();
+                            self.toast("AI metadata removed.");
+                        } else {
+                            self.toast("No AI metadata found.");
+                        }
+                    }
+                    Err(error) => self.fail(error),
                 }
             }
         }
