@@ -244,7 +244,7 @@ pub fn invert_ratio_button(ui: &mut egui::Ui) -> egui::Response {
     response.on_hover_text(crate::i18n::t("Invert aspect ratio"))
 }
 
-const PAINT_SVGS: [&str; 16] = [
+const PAINT_SVGS: [&str; 17] = [
     include_str!("../assets/icons/paint-brush.svg"),
     include_str!("../assets/icons/paint-bucket.svg"),
     include_str!("../assets/icons/paint-heal.svg"),
@@ -261,6 +261,7 @@ const PAINT_SVGS: [&str; 16] = [
     include_str!("../assets/icons/paint-remove.svg"),
     include_str!("../assets/icons/paint-dodge.svg"),
     include_str!("../assets/icons/paint-burn.svg"),
+    include_str!("../assets/icons/paint-eraser.svg"),
 ];
 struct PaintPath {
     points: Vec<Pos2>,

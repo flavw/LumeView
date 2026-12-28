@@ -187,6 +187,7 @@ impl App {
         self.animation.stop();
         self.document.loading = None;
         self.document.image = None;
+        self.edits.saved_image = None;
         self.document.texture = None;
         self.document.path = None;
         self.document.file_bytes = None;

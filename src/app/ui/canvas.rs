@@ -48,6 +48,7 @@ impl App {
                 }
                 self.slide_extras(ui, rect);
                 self.zoom_notice(ctx);
+                self.center_notice(ctx, rect);
                 self.progress_text(ui, rect);
             });
     }
@@ -354,7 +355,8 @@ impl App {
                     if !(self.edits.editor.enabled && self.edits.editor.tool == paint::Tool::Crop) {
                         *view_ratio = None;
                     }
-                    self.edits.lossless = false;
+                    self.edits.lossless = self.default_lossless_crop()
+                        && self.settings.selection_shape == crate::selection::Shape::Rectangle;
                     self.edits.outline = None;
                     *view_selection = Some(crop);
                     if self.settings.selection_shape == crate::selection::Shape::Freehand {
@@ -759,6 +761,46 @@ impl App {
                     ctx,
                     Duration::from_secs(3) - started.elapsed().min(Duration::from_secs(3)),
                 );
+            }
+        }
+    }
+    /// Large floating banner centered over the image for a few seconds.
+    fn center_notice(&self, ctx: &egui::Context, canvas: Rect) {
+        const DURATION: Duration = Duration::from_secs(4);
+        if let Some((label, started)) = &self.feedback.center_notice {
+            let elapsed = started.elapsed();
+            if elapsed < DURATION {
+                let target = if self.view.shown.is_positive() {
+                    let visible = self.view.shown.intersect(canvas);
+                    if visible.is_positive() { visible } else { canvas }
+                } else {
+                    canvas
+                };
+                let max_width = (canvas.width() - 64.0).max(200.0);
+                egui::Area::new(egui::Id::new("center_notice"))
+                    .fixed_pos(target.center())
+                    .pivot(egui::Align2::CENTER_CENTER)
+                    .interactable(false)
+                    .order(egui::Order::Foreground)
+                    .show(ctx, |ui| {
+                        egui::Frame::NONE
+                            .fill(Color32::from_black_alpha(220))
+                            .stroke(Stroke::new(1.0_f32, Color32::from_white_alpha(60)))
+                            .corner_radius(10.0)
+                            .inner_margin(egui::Margin::symmetric(28, 18))
+                            .show(ui, |ui| {
+                                let galley = ui.painter().layout(
+                                    t(label),
+                                    egui::FontId::proportional(32.0),
+                                    Color32::WHITE,
+                                    max_width,
+                                );
+                                let (_, bounds) = ui.allocate_space(galley.size());
+                                ui.painter().galley(bounds.min, galley.clone(), Color32::WHITE);
+                                ui.painter().galley(bounds.min + Vec2::new(0.5, 0.0), galley, Color32::WHITE);
+                            });
+                    });
+                crate::app::repaint_when_due(ctx, DURATION - elapsed);
             }
         }
     }

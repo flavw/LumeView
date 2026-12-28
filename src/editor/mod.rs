@@ -198,6 +198,7 @@ impl Editor {
         }
         match key {
             egui::Key::B => Some(Tool::Brush),
+            egui::Key::E => Some(Tool::Eraser),
             egui::Key::H => Some(Tool::Hand),
             egui::Key::S => Some(Tool::Clone),
             egui::Key::I => Some(Tool::Eyedropper),
@@ -232,6 +233,7 @@ mod shortcut_tests {
         let editor = Editor::new();
         for (key, tool) in [
             (egui::Key::B, Tool::Brush),
+            (egui::Key::E, Tool::Eraser),
             (egui::Key::H, Tool::Hand),
             (egui::Key::J, Tool::Heal),
             (egui::Key::U, Tool::Rectangle),

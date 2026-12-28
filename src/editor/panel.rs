@@ -75,6 +75,7 @@ impl Editor {
                                 ],
                                 &[
                                     (Tool::Brush, "Brush", 0),
+                                    (Tool::Eraser, "Eraser (restore saved)", 16),
                                     (Tool::Dodge, "Dodge (lighten)", 14),
                                     (Tool::Burn, "Burn (darken)", 15),
                                     (Tool::Bucket, "Paint bucket", 1),
@@ -136,14 +137,17 @@ impl Editor {
                     egui::Slider::new(self.current_size_mut(), 1.0..=512.0).logarithmic(true).suffix(" px"),
                 );
             }
-            if matches!(self.tool, Tool::Brush | Tool::Dodge | Tool::Burn) {
+            if matches!(self.tool, Tool::Brush | Tool::Eraser | Tool::Dodge | Tool::Burn) {
                 ui.label(t("Hardness"));
                 ui.add(
                     egui::Slider::new(&mut self.hardness, 0.0..=1.0)
                         .custom_formatter(|n, _| format!("{:.0}%", n * 100.0)),
                 );
             }
-            if matches!(self.tool, Tool::Brush | Tool::Rectangle | Tool::Ellipse | Tool::Line | Tool::Arrow) {
+            if matches!(
+                self.tool,
+                Tool::Brush | Tool::Eraser | Tool::Rectangle | Tool::Ellipse | Tool::Line | Tool::Arrow
+            ) {
                 ui.label(t("Opacity"));
                 ui.add(
                     egui::Slider::new(&mut self.opacity, 0.05..=1.0)
@@ -180,6 +184,7 @@ impl Editor {
             } else if !matches!(
                 self.tool,
                 Tool::Hand
+                    | Tool::Eraser
                     | Tool::Heal
                     | Tool::Remove
                     | Tool::Clone
@@ -196,6 +201,7 @@ impl Editor {
                 self.tool,
                 Tool::Hand
                     | Tool::Eyedropper
+                    | Tool::Eraser
                     | Tool::Heal
                     | Tool::Remove
                     | Tool::Clone
@@ -343,6 +349,7 @@ fn parsed_ratio(width: &str, height: &str) -> Option<f32> {
 fn tool_shortcut(tool: Tool) -> Option<&'static str> {
     match tool {
         Tool::Brush => Some("B"),
+        Tool::Eraser => Some("E"),
         Tool::Hand => Some("H"),
         Tool::Heal | Tool::Remove => Some("J / Shift+J"),
         Tool::Dodge | Tool::Burn => Some("O / Shift+O"),
@@ -403,7 +410,15 @@ mod controls_layout_tests {
     #[test]
     fn switching_tools_keeps_the_canvas_and_narrow_toolbar_in_place() {
         let mut reference = None;
-        for tool in [Tool::Hand, Tool::Brush, Tool::Clone, Tool::Rectangle, Tool::Ellipse, Tool::Text] {
+        for tool in [
+            Tool::Hand,
+            Tool::Brush,
+            Tool::Eraser,
+            Tool::Clone,
+            Tool::Rectangle,
+            Tool::Ellipse,
+            Tool::Text,
+        ] {
             let ctx = egui::Context::default();
             let mut editor = Editor::new();
             editor.enabled = true;

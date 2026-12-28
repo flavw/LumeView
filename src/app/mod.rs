@@ -67,6 +67,7 @@ impl App {
             edits: Edits {
                 editor: editor::Editor::new(),
                 dirty: false,
+                saved_image: None,
                 history: vec![],
                 redo: vec![],
                 selection: None,
@@ -140,6 +141,7 @@ impl App {
                 settings_page: SettingsPage::Appearance,
                 error: None,
                 notice: None,
+                center_notice: None,
             },
             background: Background {
                 jobs: jobs::Jobs::new(cc.egui_ctx.clone()),
@@ -174,6 +176,9 @@ impl App {
     }
     pub(crate) fn toast(&mut self, s: impl Into<String>) {
         self.feedback.notice = Some((s.into(), Instant::now()));
+    }
+    pub(crate) fn center_toast(&mut self, s: impl Into<String>) {
+        self.feedback.center_notice = Some((s.into(), Instant::now()));
     }
     /// Shows `error` in the error dialog, in the interface language.
     pub(crate) fn fail(&mut self, error: impl Into<Error>) {
@@ -368,14 +373,16 @@ impl App {
     fn apply_editor_requests(&mut self) {
         if std::mem::take(&mut self.edits.editor.crop_requested) {
             if self.edits.ratio.is_some() {
-                self.begin_crop(self.edits.ratio, false);
+                self.begin_crop(self.edits.ratio, self.default_lossless_crop());
             } else {
                 self.edits.lossless = false;
                 self.select_entire_image();
             }
         }
         match self.edits.editor.crop_ratio_requested.take() {
-            Some(editor::CropRatioRequest::Set(ratio)) => self.begin_crop(ratio, false),
+            Some(editor::CropRatioRequest::Set(ratio)) => {
+                self.begin_crop(ratio, self.default_lossless_crop());
+            }
             Some(editor::CropRatioRequest::Invert) => self.invert_crop_ratio(),
             None => {}
         }

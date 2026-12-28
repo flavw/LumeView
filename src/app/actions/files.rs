@@ -122,6 +122,7 @@ impl App {
             Ok(()) => {
                 self.document.files.retain(|f| f != &p);
                 self.document.image = None;
+                self.edits.saved_image = None;
                 self.document.texture = None;
                 self.document.path = None;
                 self.document.file_bytes = None;
@@ -485,7 +486,9 @@ impl App {
                     self.document.file_undo = None;
                     self.loader.cancel();
                     self.document.loading = None;
-                    self.document.image = Some(Arc::new(pixels));
+                    let pixels = Arc::new(pixels);
+                    self.edits.saved_image = Some(pixels.clone());
+                    self.document.image = Some(pixels);
                     self.edits.history.clear();
                     self.edits.redo.clear();
                     self.edits.selection = None;
@@ -495,6 +498,7 @@ impl App {
                     self.edits.lossless = false;
                     self.view.align = true;
                     self.view.zoom_notice = None;
+                    self.feedback.center_notice = None;
                     self.update_texture(ctx);
                 }
             }

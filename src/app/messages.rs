@@ -29,7 +29,7 @@ pub(crate) enum Message {
     Printed(error::Result<platform::PrintProgress>),
     Saved(PathBuf, error::Result<()>),
     Information(error::Result<Vec<(String, String)>>),
-    Lossless(error::Result<PathBuf>),
+    Lossless(error::Result<PathBuf>, bool),
     Restore(error::Result<(PathBuf, Loaded)>),
     BatchProgress(usize, usize),
     /// The batch ended; each file that failed, with its error.
@@ -73,7 +73,7 @@ impl App {
         for m in pending {
             let save_result = match &m {
                 Message::Saved(_, result) | Message::Export(result) => Some(result.is_ok()),
-                Message::Lossless(result) => Some(result.is_ok()),
+                Message::Lossless(result, _) => Some(result.is_ok()),
                 Message::PagesSaved(_, result) => Some(result.is_ok()),
                 Message::JpegWritten(result) => Some(result.is_ok()),
                 Message::Restore(result) => Some(result.is_ok()),
@@ -118,7 +118,7 @@ impl App {
             Message::Restore(r) => self.on_restore(ctx, r),
             Message::Painted(source, result) => self.on_painted(ctx, source, result),
             Message::Panorama(result) => self.on_panorama(ctx, result),
-            Message::Lossless(r) => self.on_lossless(r),
+            Message::Lossless(r, crop) => self.on_lossless(r, crop),
             Message::Saved(path, result) => self.on_saved(path, result),
             Message::Export(r) => self.on_exported(r),
             Message::BatchRenamed(old, new) => self.on_batch_renamed(old, new),
@@ -258,7 +258,7 @@ impl App {
         }
     }
 
-    fn on_lossless(&mut self, r: error::Result<PathBuf>) {
+    fn on_lossless(&mut self, r: error::Result<PathBuf>, crop: bool) {
         self.background.busy = false;
         match r {
             Ok(saved) => {
@@ -268,10 +268,15 @@ impl App {
                     self.document.files = model::folder_files(&source, self.settings.sort);
                     self.document.index = self.document.files.iter().position(|p| p == &source).unwrap_or(0);
                 }
-                self.toast(format!(
+                let message = format!(
                     "Image saved: {}",
                     saved.file_name().unwrap_or_default().to_string_lossy()
-                ));
+                );
+                if crop {
+                    self.center_toast(message);
+                } else {
+                    self.toast(message);
+                }
             }
             Err(e) => self.fail(e),
         }
@@ -353,7 +358,9 @@ impl App {
         self.document.file_undo = None;
         self.loader.cancel();
         self.document.loading = None;
-        self.document.image = Some(Arc::new(pixels));
+        let pixels = Arc::new(pixels);
+        self.edits.saved_image = Some(pixels.clone());
+        self.document.image = Some(pixels);
         self.edits.history.clear();
         self.edits.redo.clear();
         self.edits.selection = None;
@@ -363,6 +370,7 @@ impl App {
         self.edits.lossless = false;
         self.view.align = true;
         self.view.zoom_notice = None;
+        self.feedback.center_notice = None;
         self.update_texture(ctx);
     }
 

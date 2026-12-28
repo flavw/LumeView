@@ -113,6 +113,7 @@ impl App {
             self.view.pan = Vec2::ZERO;
         }
         self.view.zoom_notice = None;
+        self.feedback.center_notice = None;
         self.last_navigation = Instant::now();
         self.tiles.clear();
         self.edits.selection = None;
@@ -151,6 +152,7 @@ impl App {
             chrono::DateTime::<chrono::Local>::from(time).format("%Y-%m-%d %H:%M:%S").to_string()
         });
         self.document.image = Some(im.loaded.pixels.clone());
+        self.edits.saved_image = Some(im.loaded.pixels.clone());
         self.edits.dirty = false;
         self.edits.history.clear();
         self.edits.redo.clear();

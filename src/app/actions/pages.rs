@@ -70,7 +70,8 @@ impl App {
                 self.animation.stop();
                 self.document.page = page;
                 self.document.jpeg = None;
-                self.document.image = Some(loaded.pixels);
+                self.document.image = Some(loaded.pixels.clone());
+                self.edits.saved_image = Some(loaded.pixels);
                 self.edits.history.clear();
                 self.edits.redo.clear();
                 self.edits.selection = None;

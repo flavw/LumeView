@@ -99,6 +99,7 @@ fn viewing(app: &mut App, ui: &mut egui::Ui) {
         &mut app.settings.warn_wrong_extension,
         t("Offer to rename images with an incorrect extension"),
     );
+    ui.checkbox(&mut app.settings.default_lossless_jpeg_crop, t("Use lossless JPEG crop by default"));
     let mut top_left = app.settings.zoom_top_left;
     if ui.checkbox(&mut top_left, t("Start zoom at the top-left corner (C)")).changed() {
         app.toggle_zoom_alignment();

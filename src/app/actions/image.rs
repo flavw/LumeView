@@ -68,7 +68,9 @@ impl App {
         self.document.index = 0;
         self.document.jpeg = None;
         self.document.file_undo = None;
-        self.document.image = Some(Arc::new(RgbaImage::from_pixel(w, h, Rgba(color))));
+        let pixels = Arc::new(RgbaImage::from_pixel(w, h, Rgba(color)));
+        self.edits.saved_image = Some(pixels.clone());
+        self.document.image = Some(pixels);
         self.edits.history.clear();
         self.edits.redo.clear();
         self.edits.selection = None;
@@ -76,6 +78,7 @@ impl App {
         self.edits.dirty = true;
         self.view.pan = Vec2::ZERO;
         self.view.zoom_notice = None;
+        self.feedback.center_notice = None;
         self.update_texture(ctx);
     }
     /// Writes the image split into `columns`×`rows` tiles to a folder the user picks, as

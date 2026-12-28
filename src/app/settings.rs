@@ -170,6 +170,9 @@ pub(crate) struct Settings {
     /// Offer to rename image files whose extension disagrees with their content.
     #[serde(skip_serializing_if = "is_true")]
     pub(crate) warn_wrong_extension: bool,
+    /// Start new crops on unedited JPEG images as lossless JPEG selections by default.
+    #[serde(skip_serializing_if = "is_true")]
+    pub(crate) default_lossless_jpeg_crop: bool,
 }
 
 /// Last size and background chosen in the New image dialog.
@@ -310,6 +313,7 @@ impl Default for Settings {
             slide_music: None,
             new_image: NewImageDefaults::default(),
             warn_wrong_extension: true,
+            default_lossless_jpeg_crop: true,
         }
     }
 }
@@ -407,6 +411,15 @@ mod tests {
         let saved = serde_json::to_string(&settings).unwrap();
         let restored: Settings = serde_json::from_str(&saved).unwrap();
         assert!(restored.zoom_top_left);
+    }
+    #[test]
+    fn default_lossless_jpeg_crop_is_enabled_and_persists() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(settings.default_lossless_jpeg_crop);
+        settings.default_lossless_jpeg_crop = false;
+        let saved = serde_json::to_string(&settings).unwrap();
+        let restored: Settings = serde_json::from_str(&saved).unwrap();
+        assert!(!restored.default_lossless_jpeg_crop);
     }
 
     /// In-memory eframe storage holding at most the `"settings"` key.

@@ -20,6 +20,7 @@ pub enum Tool {
     Hand,
     Dodge,
     Burn,
+    Eraser,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Bounds {
@@ -158,6 +159,73 @@ pub fn dodge_burn(
                     let v = p[c] as f32;
                     let next = if burn { v * (1.0 - factor) } else { v + (255.0 - v) * factor };
                     p[c] = next.round().clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+    }
+    bounds
+}
+/// Restores pixels from `saved` along the swept brush segment `a..b`, scaled by `opacity`.
+/// Leaves `im` untouched when dimensions differ from `saved`.
+pub fn erase_to_saved(
+    im: &mut RgbaImage,
+    saved: &RgbaImage,
+    a: [f32; 2],
+    b: [f32; 2],
+    diameter: f32,
+    hardness: f32,
+    opacity: f32,
+) -> Bounds {
+    if im.dimensions() != saved.dimensions() {
+        return Bounds { x: 0, y: 0, w: 0, h: 0 };
+    }
+    let opacity = opacity.clamp(0.0, 1.0);
+    let r = diameter.max(1.0) * 0.5;
+    let bounds = Bounds::around(a, b, r + 1.0, im);
+    let dx = b[0] - a[0];
+    let dy = b[1] - a[1];
+    let length = dx * dx + dy * dy;
+    let inner = r * hardness.clamp(0.0, 1.0);
+    for y in bounds.y..bounds.y + bounds.h {
+        let py = y as f32 + 0.5;
+        let (left, right) = if dy.abs() > 0.001 {
+            let t0 = ((py - r - 1.0 - a[1]) / dy).clamp(0.0, 1.0);
+            let t1 = ((py + r + 1.0 - a[1]) / dy).clamp(0.0, 1.0);
+            let x0 = a[0] + dx * t0;
+            let x1 = a[0] + dx * t1;
+            (
+                ((x0.min(x1) - r - 1.0).floor().max(bounds.x as f32) as u32),
+                ((x0.max(x1) + r + 1.0).ceil().min((bounds.x + bounds.w) as f32) as u32),
+            )
+        } else {
+            (bounds.x, bounds.x + bounds.w)
+        };
+        for x in left..right {
+            let px = x as f32 + 0.5;
+            let t = if length > 0.0 { ((px - a[0]) * dx + (py - a[1]) * dy) / length } else { 0.0 }
+                .clamp(0.0, 1.0);
+            let d = ((px - a[0] - t * dx).powi(2) + (py - a[1] - t * dy).powi(2)).sqrt();
+            let coverage = if d <= inner { 1.0 } else { ((r + 0.5 - d) / (r - inner + 0.5)).clamp(0.0, 1.0) };
+            let factor = (coverage * opacity).clamp(0.0, 1.0);
+            if factor > 0.0 {
+                let target = *saved.get_pixel(x, y);
+                let current = im.get_pixel_mut(x, y);
+                if factor >= 1.0 {
+                    *current = target;
+                    continue;
+                }
+                let ca = current[3] as f32 / 255.0;
+                let ta = target[3] as f32 / 255.0;
+                let out_a = ca * (1.0 - factor) + ta * factor;
+                if out_a > 0.0 {
+                    for c in 0..3 {
+                        let premul =
+                            current[c] as f32 * ca * (1.0 - factor) + target[c] as f32 * ta * factor;
+                        current[c] = (premul / out_a).round().clamp(0.0, 255.0) as u8;
+                    }
+                    current[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+                } else {
+                    *current = Rgba([0, 0, 0, 0]);
                 }
             }
         }
@@ -657,5 +725,30 @@ mod selection_tests {
         assert!(im.get_pixel(12, 12)[0] < 100);
         assert_eq!(im.get_pixel(12, 12)[3], 200);
         assert_eq!(*im.get_pixel(8, 8), Rgba([100, 120, 140, 0]));
+    }
+    #[test]
+    fn eraser_restores_saved_pixels_including_transparency() {
+        let mut saved = RgbaImage::from_pixel(16, 16, Rgba([20, 40, 60, 255]));
+        saved.put_pixel(4, 4, Rgba([0, 0, 0, 0]));
+        let mut edited = saved.clone();
+        brush(&mut edited, [4.0, 4.0], [4.0, 4.0], 8.0, 1.0, [255, 0, 0]);
+        assert_eq!(*edited.get_pixel(4, 4), Rgba([255, 0, 0, 255]));
+        assert_eq!(*edited.get_pixel(5, 4), Rgba([255, 0, 0, 255]));
+
+        // Partial opacity blends halfway back toward saved at the exact pixel center.
+        erase_to_saved(&mut edited, &saved, [5.5, 4.5], [5.5, 4.5], 1.0, 1.0, 0.5);
+        assert_eq!(*edited.get_pixel(5, 4), Rgba([138, 20, 30, 255]));
+
+        // Full opacity restores exact original opaque and transparent pixels.
+        erase_to_saved(&mut edited, &saved, [4.0, 4.0], [4.0, 4.0], 10.0, 1.0, 1.0);
+        assert_eq!(*edited.get_pixel(4, 4), Rgba([0, 0, 0, 0]));
+        assert_eq!(*edited.get_pixel(5, 4), Rgba([20, 40, 60, 255]));
+
+        // Mismatched dimensions safely do nothing.
+        let smaller = RgbaImage::new(4, 4);
+        let before = edited.clone();
+        let bounds = erase_to_saved(&mut edited, &smaller, [2.0, 2.0], [2.0, 2.0], 6.0, 1.0, 1.0);
+        assert_eq!(bounds.w, 0);
+        assert_eq!(edited, before);
     }
 }

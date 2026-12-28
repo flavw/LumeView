@@ -42,6 +42,8 @@ pub(crate) struct Document {
 pub(crate) struct Edits {
     pub(crate) editor: crate::editor::Editor,
     pub(crate) dirty: bool,
+    /// Last loaded, saved, or created image, used by the restore eraser to undo unsaved edits.
+    pub(crate) saved_image: Option<Arc<RgbaImage>>,
     pub(crate) history: Vec<(Arc<RgbaImage>, bool)>,
     pub(crate) redo: Vec<(Arc<RgbaImage>, bool)>,
     pub(crate) selection: Option<Crop>,
@@ -143,6 +145,8 @@ pub(crate) struct Feedback {
     /// The text of the error dialog, already translated.
     pub(crate) error: Option<String>,
     pub(crate) notice: Option<(String, Instant)>,
+    /// Floating banner shown in the center of the image for a few seconds.
+    pub(crate) center_notice: Option<(String, Instant)>,
 }
 
 /// Background work and the flags that depend on it.

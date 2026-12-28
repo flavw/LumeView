@@ -15567,6 +15567,38 @@
     "nl": "seconden",
     "zh-TW": "秒"
   },
+  "Eraser (restore saved)": {
+    "pt": "Borracha (restaurar salvo)",
+    "es": "Borrador (restaurar guardado)",
+    "fr": "Gomme (restaurer l'original)",
+    "de": "Radiergummi (Gespeichertes wiederherstellen)",
+    "it": "Gomma (ripristina salvato)",
+    "ja": "消しゴム（保存済みを復元）",
+    "zh": "橡皮擦（恢复已保存）",
+    "ru": "Ластик (восстановить сохранённое)",
+    "ko": "지우개 (저장된 상태 복원)",
+    "pl": "Gumka (przywróć zapisany)",
+    "tr": "Silgi (kaydedileni geri yükle)",
+    "uk": "Гумка (відновити збережене)",
+    "nl": "Gum (opgeslagen herstellen)",
+    "zh-TW": "橡皮擦（還原已儲存）"
+  },
+  "Use lossless JPEG crop by default": {
+    "pt": "Usar recorte JPEG sem perdas por padrão",
+    "es": "Usar recorte JPEG sin pérdidas de forma predeterminada",
+    "fr": "Utiliser le recadrage JPEG sans perte par défaut",
+    "de": "Verlustfreien JPEG-Zuschnitt standardmäßig verwenden",
+    "it": "Usa ritaglio JPEG senza perdita come impostazione predefinita",
+    "ja": "デフォルトでJPEGの可逆切り抜きを使用",
+    "zh": "默认使用无损 JPEG 裁剪",
+    "ru": "Использовать обрезку JPEG без потерь по умолчанию",
+    "ko": "기본적으로 무손실 JPEG 자르기 사용",
+    "pl": "Domyślnie używaj bezstratnego kadrowania JPEG",
+    "tr": "Varsayılan olarak kayıpsız JPEG kırpma kullan",
+    "uk": "Використовувати обрізання JPEG без втрат за замовчуванням",
+    "nl": "Standaard verliesvrij JPEG-bijsnijden gebruiken",
+    "zh-TW": "預設使用無損 JPEG 裁切"
+  },
   "with": {
     "pt": "por",
     "es": "por",

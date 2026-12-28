@@ -106,6 +106,7 @@ impl App {
                 }
                 let (w, h) = loaded.pixels.dimensions();
                 self.new_image(ctx, w, h, [0; 4]);
+                self.edits.saved_image = Some(loaded.pixels.clone());
                 self.document.image = Some(loaded.pixels);
                 self.view.pan = Vec2::ZERO;
                 self.update_texture(ctx);

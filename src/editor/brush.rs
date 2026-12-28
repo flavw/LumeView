@@ -28,8 +28,10 @@ impl Editor {
             )
         });
         self.suppress_context = false;
-        if !matches!(self.tool, Tool::Brush | Tool::Clone | Tool::Heal | Tool::Remove | Tool::Dodge | Tool::Burn)
-            || !focused
+        if !matches!(
+            self.tool,
+            Tool::Brush | Tool::Eraser | Tool::Clone | Tool::Heal | Tool::Remove | Tool::Dodge | Tool::Burn
+        ) || !focused
         {
             self.sizing = None;
             return false;
@@ -45,7 +47,7 @@ impl Editor {
         self.suppress_context = true;
         if let Some(position) = position {
             let delta = position - anchor;
-            let has_hardness = matches!(self.tool, Tool::Brush | Tool::Dodge | Tool::Burn);
+            let has_hardness = matches!(self.tool, Tool::Brush | Tool::Eraser | Tool::Dodge | Tool::Burn);
             if alt {
                 (self.diameter, self.hardness) =
                     brush_adjustment(diameter, hardness, delta, scale_x, has_hardness);
@@ -79,6 +81,15 @@ impl Editor {
     pub fn stroke(&mut self, source: &RgbaImage, a: [f32; 2], b: [f32; 2]) {
         if let (Some(pixels), Some(texture)) = (&mut self.pixels, &mut self.texture) {
             let bounds = match self.tool {
+                Tool::Eraser => paint::erase_to_saved(
+                    pixels,
+                    source,
+                    a,
+                    b,
+                    self.diameter,
+                    self.hardness,
+                    self.opacity,
+                ),
                 Tool::Clone => {
                     paint::clone_stamp(pixels, source, a, b, self.clone_offset.unwrap(), self.diameter, 1.0)
                 }
@@ -151,7 +162,10 @@ impl Editor {
         }
     }
     pub fn cursor(&self, painter: &egui::Painter, point: Pos2, sx: f32, sy: f32) {
-        if !matches!(self.tool, Tool::Brush | Tool::Heal | Tool::Remove | Tool::Clone | Tool::Dodge | Tool::Burn) {
+        if !matches!(
+            self.tool,
+            Tool::Brush | Tool::Eraser | Tool::Heal | Tool::Remove | Tool::Clone | Tool::Dodge | Tool::Burn
+        ) {
             return;
         }
         let radius = brush_radius(self.diameter, sx, sy);

@@ -501,18 +501,23 @@ impl App {
             });
             if item(ui, "Rotate 90° clockwise", "") {
                 self.edit(ctx, image::imageops::rotate90);
+                self.edits.saved_image = self.document.image.clone();
             }
             if item(ui, "Rotate 180°", "") {
                 self.edit(ctx, image::imageops::rotate180);
+                self.edits.saved_image = self.document.image.clone();
             }
             if item(ui, "Rotate 90° counterclockwise", "") {
                 self.edit(ctx, image::imageops::rotate270);
+                self.edits.saved_image = self.document.image.clone();
             }
             if item(ui, "Flip horizontally", "") {
                 self.edit(ctx, image::imageops::flip_horizontal);
+                self.edits.saved_image = self.document.image.clone();
             }
             if item(ui, "Flip vertically", "") {
                 self.edit(ctx, image::imageops::flip_vertical);
+                self.edits.saved_image = self.document.image.clone();
             }
             ui.separator();
             if item(ui, "Fine rotation", &shortcuts::label(Action::FineRotation)) {

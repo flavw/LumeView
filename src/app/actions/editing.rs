@@ -30,7 +30,7 @@ impl App {
         self.background.saves.begin();
         self.background
             .jobs
-            .spawn(move || Message::Lossless(backend::save_lossless_rotation(&path, degrees)));
+            .spawn(move || Message::Lossless(backend::save_lossless_rotation(&path, degrees), false));
     }
     pub(crate) fn invert_crop_ratio(&mut self) {
         if self.document.image.is_none() || self.background.busy || self.chrome.fullscreen {
@@ -47,6 +47,12 @@ impl App {
             self.edits.selection = Some(crop.invert_ratio(width, height));
             self.align_selection();
         }
+    }
+    /// Whether a new crop on the open image should start as a lossless JPEG selection.
+    pub(crate) fn default_lossless_crop(&self) -> bool {
+        self.settings.default_lossless_jpeg_crop
+            && !self.edits.dirty
+            && self.document.jpeg.is_some_and(|j| j.orientation == 1)
     }
     pub(crate) fn begin_crop(&mut self, ratio: Option<f32>, lossless: bool) {
         if self.document.image.is_none() || self.background.busy || self.chrome.fullscreen {
@@ -220,7 +226,7 @@ impl App {
             };
             self.background.busy = true;
             self.background.saves.begin();
-            self.background.jobs.spawn(move || Message::Lossless(backend::save_lossless_crop(&p, c)));
+            self.background.jobs.spawn(move || Message::Lossless(backend::save_lossless_crop(&p, c), true));
         } else {
             self.edit(ctx, |im| image::imageops::crop_imm(im, c.x, c.y, c.w, c.h).to_image());
         }
