@@ -220,18 +220,91 @@ fn inside_shape(shape: MaskShape, u: f32, v: f32, aspect: f32, radius: f32) -> b
 
 /// The image cut to `shape`, outside transparent; `radius` (0–0.5 of the shorter side) applies
 /// to rounded corners.
+#[cfg(test)]
 pub fn mask(image: &RgbaImage, shape: MaskShape, radius: f32) -> RgbaImage {
+    mask_soft(image, shape, radius, 0.0)
+}
+
+/// The image cut to `shape`, outside transparent, with soft feathered edges controlled by
+/// `softness` (`0.0` = sharp cutout, `1.0` = wide fade toward the center).
+pub fn mask_soft(image: &RgbaImage, shape: MaskShape, radius: f32, softness: f32) -> RgbaImage {
     let (w, h) = image.dimensions();
     let aspect = w as f32 / h.max(1) as f32;
-    banded(w, h, |x, y| {
-        let u = (x as f32 + 0.5) / w as f32 * 2.0 - 1.0;
-        let v = (y as f32 + 0.5) / h as f32 * 2.0 - 1.0;
-        let mut p = image.get_pixel(x, y).0;
-        if !inside_shape(shape, u, v, aspect, radius.clamp(0.0, 0.5)) {
-            p[3] = 0;
+    let radius = radius.clamp(0.0, 0.5);
+    let softness = softness.clamp(0.0, 1.0);
+    if softness <= 0.0 {
+        return banded(w, h, |x, y| {
+            let u = (x as f32 + 0.5) / w as f32 * 2.0 - 1.0;
+            let v = (y as f32 + 0.5) / h as f32 * 2.0 - 1.0;
+            let mut p = image.get_pixel(x, y).0;
+            if !inside_shape(shape, u, v, aspect, radius) {
+                p[3] = 0;
+            }
+            p
+        });
+    }
+    let min_side = w.min(h).max(1) as f32;
+    let feather_px = (softness * min_side * 0.3).max(1.0);
+    let smoothstep = |t: f32| {
+        let t = t.clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    match shape {
+        MaskShape::RoundedCorners => {
+            let (hx, hy) = (w as f32 * 0.5, h as f32 * 0.5);
+            let (ihx, ihy) = ((hx - 0.5).max(0.5), (hy - 0.5).max(0.5));
+            let cr = (radius * min_side).min(ihx).min(ihy);
+            banded(w, h, |x, y| {
+                let px = (x as f32 + 0.5 - hx).abs();
+                let py = (y as f32 + 0.5 - hy).abs();
+                let qx = px - (ihx - cr);
+                let qy = py - (ihy - cr);
+                let dist_out = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - cr;
+                let alpha = smoothstep((-dist_out) / feather_px);
+                let mut p = image.get_pixel(x, y).0;
+                p[3] = (p[3] as f32 * alpha).round() as u8;
+                p
+            })
         }
-        p
-    })
+        MaskShape::Circle | MaskShape::Ellipse => {
+            let (hx, hy) = (w as f32 * 0.5, h as f32 * 0.5);
+            let (rx, ry) = if shape == MaskShape::Circle {
+                let r = hx.min(hy);
+                (r, r)
+            } else {
+                (hx, hy)
+            };
+            let fade = (feather_px / rx.min(ry).max(1.0)).clamp(1e-4, 1.0);
+            banded(w, h, |x, y| {
+                let nx = (x as f32 + 0.5 - hx) / rx.max(1e-6);
+                let ny = (y as f32 + 0.5 - hy) / ry.max(1e-6);
+                let dist = nx.hypot(ny);
+                let alpha = smoothstep((1.0 - dist) / fade);
+                let mut p = image.get_pixel(x, y).0;
+                p[3] = (p[3] as f32 * alpha).round() as u8;
+                p
+            })
+        }
+        MaskShape::Hexagon | MaskShape::Star | MaskShape::Heart => {
+            let mut alpha_map = RgbaImage::new(w, h);
+            for y in 0..h {
+                for x in 0..w {
+                    let u = (x as f32 + 0.5) / w as f32 * 2.0 - 1.0;
+                    let v = (y as f32 + 0.5) / h as f32 * 2.0 - 1.0;
+                    if inside_shape(shape, u, v, aspect, radius) {
+                        alpha_map.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+                    }
+                }
+            }
+            let soft = blur(&alpha_map, (feather_px * 0.5).max(1.0));
+            banded(w, h, |x, y| {
+                let mut p = image.get_pixel(x, y).0;
+                let a = soft.get_pixel(x, y)[3] as f32 / 255.0;
+                p[3] = (p[3] as f32 * a).round() as u8;
+                p
+            })
+        }
+    }
 }
 
 /// A drop shadow behind the image: the canvas grows by the offset plus the blur, the shadow is
@@ -565,6 +638,39 @@ mod tests {
         assert_eq!(rounded.get_pixel(0, 0)[3], 0);
         assert_eq!(rounded.get_pixel(20, 0)[3], 255);
         assert_eq!(rounded.get_pixel(0, 20)[3], 255);
+    }
+
+    #[test]
+    fn mask_soft_feathers_edges_to_transparent() {
+        let image = RgbaImage::from_pixel(100, 80, Rgba([120, 180, 90, 255]));
+        // Straight rectangular feather: edge fades to transparent while center stays opaque.
+        let rect = mask_soft(&image, MaskShape::RoundedCorners, 0.0, 0.5);
+        assert_eq!(rect.get_pixel(0, 40)[3], 0);
+        assert_eq!(rect.get_pixel(99, 40)[3], 0);
+        assert_eq!(rect.get_pixel(50, 0)[3], 0);
+        let mid = rect.get_pixel(2, 40)[3];
+        assert!(mid > 0 && mid < 255, "expected feathered alpha, got {mid}");
+        assert_eq!(rect.get_pixel(50, 40)[3], 255);
+
+        // Even at 100% softness, the center stays fully opaque and the fade stays on the borders.
+        let full = mask_soft(&image, MaskShape::RoundedCorners, 0.0, 1.0);
+        assert_eq!(full.get_pixel(0, 40)[3], 0);
+        assert_eq!(full.get_pixel(25, 40)[3], 255);
+        assert_eq!(full.get_pixel(50, 25)[3], 255);
+        assert_eq!(full.get_pixel(50, 40)[3], 255);
+
+        // Radial feather on ellipse and blurred feather on star keep center opaque and corners clear.
+        let ellipse = mask_soft(&image, MaskShape::Ellipse, 0.0, 0.4);
+        assert_eq!(ellipse.get_pixel(0, 0)[3], 0);
+        assert_eq!(ellipse.get_pixel(50, 40)[3], 255);
+        let star = mask_soft(&image, MaskShape::Star, 0.0, 0.3);
+        assert_eq!(star.get_pixel(0, 0)[3], 0);
+        assert_eq!(star.get_pixel(50, 40)[3], 255);
+
+        // Existing transparency inside the image is preserved.
+        let mut partial = image;
+        partial.put_pixel(50, 40, Rgba([120, 180, 90, 100]));
+        assert_eq!(mask_soft(&partial, MaskShape::RoundedCorners, 0.0, 0.5).get_pixel(50, 40)[3], 100);
     }
 
     #[test]

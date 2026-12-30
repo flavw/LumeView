@@ -4,7 +4,7 @@ use super::Outcome;
 use crate::{
     app::{
         actions::FITS,
-        settings::{SettingsPage, Theme},
+        settings::{DEFAULT_DARK_ACCENT, DEFAULT_LIGHT_ACCENT, DEFAULT_NEON_COLOR, SettingsPage, Theme},
         App,
     },
     i18n::{t, Language},
@@ -57,21 +57,24 @@ fn appearance(app: &mut App, ui: &mut egui::Ui) {
     ui.label(t("Menu transparency"));
     ui.add(egui::Slider::new(&mut app.settings.menu_transparency, 0..=100).suffix("%"));
     ui.label(t("Theme"));
-    for (theme, name) in [
-        (Theme::Dark, "Dark"),
-        (Theme::Light, "Light"),
-        (Theme::Neon, "Neon + black"),
-        (Theme::System, "System"),
-    ] {
+    for (theme, name) in [(Theme::Dark, "Dark"), (Theme::Light, "Light"), (Theme::Neon, "Neon + black")] {
         if ui.radio_value(&mut app.settings.theme, theme, t(name)).clicked() && theme == Theme::Neon {
             app.settings.screen_color = [0, 0, 0];
         }
     }
-    if app.settings.theme == Theme::Neon {
-        ui.horizontal(|ui| {
-            ui.label(t("Neon color"));
-            preferences::color_button(ui, &t("Choose"), &mut app.settings.neon_color);
-        });
+    ui.horizontal(|ui| {
+        ui.label(t("Accent color"));
+        let color = match app.settings.theme {
+            Theme::Neon => &mut app.settings.neon_color,
+            Theme::Light => &mut app.settings.light_accent_color,
+            Theme::Dark => &mut app.settings.dark_accent_color,
+        };
+        preferences::color_button(ui, &t("Choose"), color);
+    });
+    if ui.button(t("Restore default theme colors")).clicked() {
+        app.settings.dark_accent_color = DEFAULT_DARK_ACCENT;
+        app.settings.light_accent_color = DEFAULT_LIGHT_ACCENT;
+        app.settings.neon_color = DEFAULT_NEON_COLOR;
     }
 }
 

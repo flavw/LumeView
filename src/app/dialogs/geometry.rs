@@ -16,7 +16,7 @@ pub(crate) enum Operation {
     Rotate(Rotation),
     Skew { x: f32, y: f32, background: [u8; 4] },
     Frame { layers: [FrameLayer; 4], count: usize },
-    Mask { shape: MaskShape, radius: f32 },
+    Mask { shape: MaskShape, radius: f32, softness: f32 },
     Shadow { offset: (i32, i32), softness: f32, color: [u8; 4], background: [u8; 4] },
     Tile { columns: u32, rows: u32, spacing: u32, background: [u8; 4] },
     Perspective { corners: [(f32, f32); 4], background: [u8; 4] },
@@ -49,7 +49,7 @@ impl Operation {
                 ],
                 count: 2,
             },
-            Operation::Mask { shape: MaskShape::RoundedCorners, radius: 0.1 },
+            Operation::Mask { shape: MaskShape::RoundedCorners, radius: 0.1, softness: 0.0 },
             Operation::Shadow { offset: (12, 12), softness: 8.0, color: [0, 0, 0, 160], background: WHITE },
             Operation::Tile { columns: 3, rows: 2, spacing: 0, background: WHITE },
             Operation::Perspective {
@@ -74,7 +74,9 @@ impl Operation {
             Operation::Rotate(rotation) => geometry::rotate(image, rotation),
             Operation::Skew { x, y, background } => geometry::skew(image, x, y, background),
             Operation::Frame { layers, count } => geometry::frame(image, &layers[..count.clamp(1, 4)]),
-            Operation::Mask { shape, radius } => geometry::mask(image, shape, radius),
+            Operation::Mask { shape, radius, softness } => {
+                geometry::mask_soft(image, shape, radius, softness)
+            }
             Operation::Shadow { offset, softness, color, background } => {
                 geometry::drop_shadow(image, offset, softness, color, background)
             }
@@ -159,7 +161,7 @@ impl Operation {
                 }
                 ui.small(t("Layer 1 is next to the image."));
             }
-            Operation::Mask { shape, radius } => {
+            Operation::Mask { shape, radius, softness } => {
                 ui.horizontal_wrapped(|ui| {
                     for (option, label) in [
                         (MaskShape::RoundedCorners, t("Rounded corners")),
@@ -174,9 +176,14 @@ impl Operation {
                 });
                 if *shape == MaskShape::RoundedCorners {
                     changed |=
-                        ui.add(egui::Slider::new(radius, 0.01..=0.5).text(t("Corner radius"))).changed();
+                        ui.add(egui::Slider::new(radius, 0.0..=0.5).text(t("Corner radius"))).changed();
                 }
-                ui.small(t("Outside the shape becomes transparent."));
+                let mut percent = *softness * 100.0;
+                if ui.add(egui::Slider::new(&mut percent, 0.0..=100.0).suffix("%").text(t("Softness"))).changed()
+                {
+                    *softness = percent / 100.0;
+                    changed = true;
+                }
             }
             Operation::Shadow { offset, softness, color, background: under } => {
                 changed |= ui

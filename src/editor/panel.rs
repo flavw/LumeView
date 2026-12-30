@@ -60,7 +60,7 @@ impl Editor {
                 egui::ScrollArea::vertical()
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                     .show(ui, |ui| {
-                        ui.add_enabled_ui(available && self.start.is_none() && !self.pending(), |ui| {
+                        ui.add_enabled_ui(available && !self.pending(), |ui| {
                             const TOOL_GROUPS: &[&[(Tool, &str, usize)]] = &[
                                 &[
                                     (Tool::Hand, "Hand", 12),
@@ -108,9 +108,16 @@ impl Editor {
         };
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::click());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &hint));
-        let visuals = ui.style().interact_selectable(&response, self.tool == tool);
-        ui.painter().rect(rect, 4.0, visuals.weak_bg_fill, visuals.bg_stroke, egui::StrokeKind::Inside);
-        crate::icons::paint_icon(ui, rect.shrink(3.0), index);
+        let selected = self.tool == tool;
+        let visuals = ui.style().interact_selectable(&response, selected);
+        let fill = if selected && !response.hovered() {
+            visuals.bg_fill.gamma_multiply(0.32)
+        } else {
+            visuals.weak_bg_fill
+        };
+        ui.painter().rect(rect, 4.0, fill, visuals.bg_stroke, egui::StrokeKind::Inside);
+        let icon_color = self.icon_color.unwrap_or_else(|| ui.visuals().text_color());
+        crate::icons::paint_icon_at(ui.painter(), rect.shrink(3.0), index, icon_color);
         let response = response.on_hover_text(hint);
         if response.clicked() || response.secondary_clicked() {
             self.select_tool(tool);
@@ -123,7 +130,7 @@ impl Editor {
             }
             return;
         }
-        ui.add_enabled_ui(available && self.start.is_none() && !self.pending(), |ui| {
+        ui.add_enabled_ui(available && !self.pending(), |ui| {
             if self.tool == Tool::Crop {
                 self.crop_options(ui);
             }
@@ -174,7 +181,7 @@ impl Editor {
             }
             if matches!(self.tool, Tool::Ellipse | Tool::Rectangle) {
                 preferences::color_swatch(ui, &t("Outline"), &mut self.color);
-                if ui.small_button("↔").on_hover_text(t("Swap")).clicked() {
+                if crate::icons::swap_button(ui).clicked() {
                     std::mem::swap(&mut self.color, &mut self.fill_color);
                 }
                 ui.checkbox(&mut self.filled, t("Fill shape"));

@@ -43,11 +43,11 @@ pub enum EyeColor {
 
 /// The channel orders that Swap colors offers, as indices into RGB.
 pub const SWAPS: [([usize; 3], &str); 5] = [
-    ([0, 2, 1], "RGB → RBG"),
-    ([2, 1, 0], "RGB → BGR"),
-    ([2, 0, 1], "RGB → BRG"),
-    ([1, 0, 2], "RGB → GRB"),
-    ([1, 2, 0], "RGB → GBR"),
+    ([0, 2, 1], "RGB -> RBG"),
+    ([2, 1, 0], "RGB -> BGR"),
+    ([2, 0, 1], "RGB -> BRG"),
+    ([1, 0, 2], "RGB -> GRB"),
+    ([1, 2, 0], "RGB -> GBR"),
 ];
 
 /// Brightness, contrast, gamma, saturation and colour balance in one pass.

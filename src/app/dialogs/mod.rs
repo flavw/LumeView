@@ -117,6 +117,7 @@ pub(crate) enum Dialog {
     PrintSetup(Box<PrintSetup>),
     PageEditor(Box<PageEditor>),
     UpdateCheck(UpdateCheck),
+    ResetDefaults { cancel_selected: bool },
 }
 
 /// Whether a dialog stays open after the current frame.
@@ -170,6 +171,7 @@ impl Dialog {
             Dialog::PrintSetup(..) => "Print",
             Dialog::PageEditor(..) => "Edit pages",
             Dialog::UpdateCheck(..) => "Check for updates",
+            Dialog::ResetDefaults { .. } => "Reset to defaults",
         }
     }
 
@@ -280,6 +282,7 @@ impl App {
                         | Dialog::CanvasSize(..)
                         | Dialog::PaletteTooManyColors { .. }
                         | Dialog::WrongExtension(..)
+                        | Dialog::ResetDefaults { .. }
                 ) {
                     ui.add_space(4.0);
                     ui.separator();
@@ -334,7 +337,7 @@ impl App {
                 if dialog_header(ui, "Notice") {
                     self.feedback.error = None;
                 }
-                ui.label(e);
+                crate::icons::label_with_arrows(ui, e, false);
                 if ui.button(t("OK")).clicked() {
                     self.feedback.error = None;
                 }
@@ -397,5 +400,8 @@ fn show_content(
         Dialog::Panorama(state) => panorama::show(app, ui, state),
         Dialog::Batch(state) => batch::show(app, ui, state, batch_art),
         Dialog::UpdateCheck(state) => update::show(ui, state),
+        Dialog::ResetDefaults { cancel_selected } => {
+            confirmations::show_reset_defaults(app, ui, cancel_selected)
+        }
     }
 }

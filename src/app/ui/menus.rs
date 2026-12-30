@@ -605,7 +605,12 @@ impl App {
         });
         ui.menu_button(t("Swap colors"), |ui| {
             for (order, label) in effects::SWAPS {
-                if item(ui, label, "") {
+                let clicked = if let Some((from, to)) = label.split_once(" -> ") {
+                    crate::icons::swap_menu_item(ui, from, to)
+                } else {
+                    item(ui, label, "")
+                };
+                if clicked {
                     self.apply_effect(Effect::SwapChannels(order));
                 }
             }
@@ -846,6 +851,7 @@ impl App {
             + ui.spacing().item_spacing.x)
             .max(measure(t("Open program folder")))
             .max(measure(t("Check for updates")))
+            .max(measure(t("Reset to defaults")))
             .max(measure(t("About")))
             + 2.0 * ui.spacing().button_padding.x
             + 4.0;
@@ -869,6 +875,9 @@ impl App {
             self.background.jobs.spawn(|| {
                 crate::app::messages::Message::UpdateChecked(crate::app::dialogs::update::check_latest())
             });
+        }
+        if item(ui, "Reset to defaults", "") {
+            self.feedback.dialog = Some(Dialog::ResetDefaults { cancel_selected: true });
         }
         ui.separator();
         if item(ui, "About", "") {

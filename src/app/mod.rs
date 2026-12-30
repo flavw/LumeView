@@ -180,6 +180,16 @@ impl App {
     pub(crate) fn center_toast(&mut self, s: impl Into<String>) {
         self.feedback.center_notice = Some((s.into(), Instant::now()));
     }
+    /// Resets all preferences, shortcuts, themes, and Paint tool state to factory defaults.
+    pub(crate) fn reset_to_defaults(&mut self, ctx: &egui::Context) {
+        let language = i18n::system_language();
+        self.settings = Settings { language, ..Settings::default() };
+        self.view.fit = self.settings.fit;
+        self.view.wheel_fit = self.settings.fit;
+        self.edits.editor = editor::Editor::new();
+        self.apply_language_and_theme(ctx);
+        self.toast("Default settings restored.");
+    }
     /// Shows `error` in the error dialog, in the interface language.
     pub(crate) fn fail(&mut self, error: impl Into<Error>) {
         self.feedback.error = Some(error.into().user_message());
@@ -206,15 +216,69 @@ impl App {
             visuals.panel_fill = Color32::BLACK;
             visuals.window_fill = Color32::BLACK;
             visuals.extreme_bg_color = Color32::BLACK;
+            visuals.faint_bg_color = Color32::from_rgb(10, 12, 12);
             visuals.window_stroke = Stroke::new(1.0_f32, neon);
+            visuals.widgets.noninteractive.bg_fill = Color32::BLACK;
+            visuals.widgets.noninteractive.weak_bg_fill = Color32::BLACK;
+            visuals.widgets.inactive.bg_fill = Color32::BLACK;
+            visuals.widgets.inactive.weak_bg_fill = Color32::BLACK;
+            visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, neon.gamma_multiply(0.35));
             visuals.widgets.hovered.fg_stroke.color = neon;
+            visuals.widgets.hovered.bg_fill = neon.gamma_multiply(0.25);
+            visuals.widgets.hovered.weak_bg_fill = neon.gamma_multiply(0.25);
+            visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, neon);
             visuals.widgets.active.fg_stroke.color = neon;
-            visuals.selection.bg_fill = neon.gamma_multiply(0.4);
+            visuals.widgets.active.bg_fill = neon.gamma_multiply(0.4);
+            visuals.widgets.active.weak_bg_fill = neon.gamma_multiply(0.4);
+            visuals.selection.bg_fill = neon.gamma_multiply(0.35);
             visuals.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
             visuals.hyperlink_color = neon;
-            visuals.widgets.inactive.bg_fill = Color32::from_rgb(12, 20, 18);
-            visuals.widgets.hovered.bg_fill = neon.gamma_multiply(0.25);
-            visuals.widgets.active.bg_fill = neon.gamma_multiply(0.4);
+        } else {
+            let [r, g, b] = match self.settings.theme {
+                Theme::Light => self.settings.light_accent_color,
+                _ => self.settings.dark_accent_color,
+            };
+            let accent = Color32::from_rgb(r, g, b);
+            let on_accent = contrast_text(accent);
+            let lift = |c: u8, delta: f32| (c as f32 + (255.0 - c as f32) * delta).round() as u8;
+            let dim = |c: u8, factor: f32| (c as f32 * factor).round() as u8;
+            let accent_hover = Color32::from_rgb(lift(r, 0.22), lift(g, 0.22), lift(b, 0.22));
+            let accent_active = Color32::from_rgb(dim(r, 0.85), dim(g, 0.85), dim(b, 0.85));
+            if ctx.theme() == egui::Theme::Dark {
+                let accent_soft = Color32::from_rgb(dim(r, 0.28), dim(g, 0.28), dim(b, 0.28));
+                visuals.panel_fill = Color32::from_rgb(20, 20, 21);
+                visuals.window_fill = Color32::from_rgb(26, 26, 28);
+                visuals.faint_bg_color = Color32::from_rgb(30, 30, 33);
+                visuals.extreme_bg_color = Color32::from_rgb(14, 14, 15);
+                visuals.window_stroke = Stroke::new(1.0_f32, Color32::from_rgb(44, 44, 49));
+                visuals.widgets.noninteractive.bg_fill = Color32::from_rgb(20, 20, 21);
+                visuals.widgets.noninteractive.weak_bg_fill = Color32::from_rgb(20, 20, 21);
+                visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(40, 40, 45));
+                visuals.widgets.noninteractive.fg_stroke =
+                    Stroke::new(1.0_f32, Color32::from_rgb(181, 181, 186));
+                visuals.widgets.inactive.bg_fill = Color32::from_rgb(32, 32, 35);
+                visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(28, 28, 31);
+                visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(46, 46, 52));
+                visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(181, 181, 186));
+                visuals.widgets.open.bg_fill = accent_soft;
+                visuals.widgets.open.weak_bg_fill = accent_soft;
+                visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, accent_hover);
+                visuals.widgets.open.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+                visuals.hyperlink_color = accent_hover;
+            } else {
+                visuals.hyperlink_color = accent_active;
+            }
+            visuals.selection.bg_fill = accent;
+            // egui draws selectable_label text with selection.stroke.color, so keep it high contrast.
+            visuals.selection.stroke = Stroke::new(1.0_f32, on_accent);
+            visuals.widgets.hovered.bg_fill = accent;
+            visuals.widgets.hovered.weak_bg_fill = accent;
+            visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, accent_hover);
+            visuals.widgets.hovered.fg_stroke = Stroke::new(1.5_f32, on_accent);
+            visuals.widgets.active.bg_fill = accent_active;
+            visuals.widgets.active.weak_bg_fill = accent_active;
+            visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, accent_hover);
+            visuals.widgets.active.fg_stroke = Stroke::new(1.5_f32, contrast_text(accent_active));
         }
         ctx.set_visuals(visuals);
     }
@@ -553,6 +617,10 @@ impl eframe::App for App {
         self.edits.editor.sync_crop(self.edits.ratio, self.dimensions());
         if !self.chrome.fullscreen {
             let toolbar_height = if self.settings.show_toolbar { TOOLBAR_BUTTON_SIZE } else { 0.0 };
+            self.edits.editor.icon_color = (self.settings.theme == Theme::Neon).then(|| {
+                let [r, g, b] = self.settings.neon_color;
+                Color32::from_rgb(r, g, b)
+            });
             self.edits.editor.panel(
                 ctx,
                 self.document.image.is_some() && !self.background.busy && self.document.loading.is_none(),
@@ -602,4 +670,10 @@ impl eframe::App for App {
         platform::release_print_files();
         self.stop_music();
     }
+}
+
+/// Returns crisp black or white text with high contrast against `bg`.
+fn contrast_text(bg: Color32) -> Color32 {
+    let luma = 0.299 * bg.r() as f32 + 0.587 * bg.g() as f32 + 0.114 * bg.b() as f32;
+    if luma > 155.0 { Color32::BLACK } else { Color32::WHITE }
 }

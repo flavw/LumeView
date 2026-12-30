@@ -46,6 +46,10 @@ impl App {
         if hovered {
             self.paint_cursor(ctx, ui, &frame);
         }
+        if self.edits.editor.tool == paint::Tool::Eyedropper {
+            self.eyedropper_input(ctx, &im, &frame);
+            return;
+        }
         if self.edits.editor.tool == paint::Tool::Text {
             self.text_input(ctx, ui, response, &im, &frame);
             return;
@@ -115,6 +119,7 @@ impl App {
             self.edits.editor.tool,
             paint::Tool::Brush
                 | paint::Tool::Eraser
+                | paint::Tool::Eyedropper
                 | paint::Tool::Heal
                 | paint::Tool::Remove
                 | paint::Tool::Clone
@@ -125,6 +130,39 @@ impl App {
         } else {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
+    }
+    /// Eyedropper tool: live split color sampling ring and eyedropper icon pinned at the cursor.
+    fn eyedropper_input(&mut self, ctx: &egui::Context, im: &RgbaImage, frame: &PaintFrame) {
+        let PaintFrame { pointer, pressed, released, hovered, .. } = *frame;
+        let Some(p) = pointer else {
+            if released {
+                self.edits.editor.eyedropper_previous = None;
+            }
+            return;
+        };
+        let holding = ctx.input(|i| i.pointer.primary_down());
+        let active = self.edits.editor.eyedropper_previous.is_some();
+        if pressed && hovered {
+            self.edits.editor.eyedropper_previous = Some(self.edits.editor.color);
+            self.edits.editor.color = paint::sample(im, frame.source_point(p));
+        } else if holding && active {
+            self.edits.editor.color = paint::sample(im, frame.source_point(p));
+        }
+        let prev_rgb = self.edits.editor.eyedropper_previous.unwrap_or(self.edits.editor.color);
+        if released {
+            self.edits.editor.eyedropper_previous = None;
+        }
+        if !hovered && !active {
+            return;
+        }
+        ctx.set_cursor_icon(egui::CursorIcon::None);
+        let hovered_rgb = paint::sample(im, frame.source_point(p));
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("eyedropper-cursor"),
+        ));
+        draw_eyedropper_ring(&painter, p, hovered_rgb, prev_rgb);
+        draw_eyedropper_icon(&painter, p);
     }
     /// Text tool: places a new text layer on press and lets the floating layer handle input.
     fn text_input(
@@ -243,10 +281,6 @@ impl App {
             })
             .unwrap_or(pointer.unwrap());
         let point = source_point(origin);
-        if self.edits.editor.tool == paint::Tool::Eyedropper {
-            self.edits.editor.color = paint::sample(im, point);
-            return ControlFlow::Break(());
-        }
         if self.edits.editor.tool == paint::Tool::Clone {
             if ctx.input(|i| i.modifiers.alt) {
                 self.edits.editor.clone_origin = Some(point);
@@ -512,6 +546,66 @@ impl App {
         }
         self.edits.editor.reset_gesture();
     }
+}
+
+/// Draws the split color sampling ring around `center`: top half is `new_rgb`, bottom half is `prev_rgb`.
+fn draw_eyedropper_ring(painter: &egui::Painter, center: Pos2, new_rgb: [u8; 3], prev_rgb: [u8; 3]) {
+    use std::f32::consts::PI;
+    const INNER: f32 = 64.0;
+    const COLOR_OUTER: f32 = 80.0;
+    const GRAY_OUTER: f32 = 92.0;
+    const SEGMENTS: usize = 64;
+    let new_color = Color32::from_rgb(new_rgb[0], new_rgb[1], new_rgb[2]);
+    let prev_color = Color32::from_rgb(prev_rgb[0], prev_rgb[1], prev_rgb[2]);
+    let border = Color32::from_rgb(138, 138, 138);
+    // Top half (PI..=2*PI in screen coords where +y points down): hovered/new color.
+    annulus_arc(painter, center, INNER, COLOR_OUTER, PI, 2.0 * PI, SEGMENTS, new_color);
+    // Bottom half (0..=PI): previous/current color.
+    annulus_arc(painter, center, INNER, COLOR_OUTER, 0.0, PI, SEGMENTS, prev_color);
+    // Outer neutral gray ring matching standard sampling indicators.
+    annulus_arc(painter, center, COLOR_OUTER, GRAY_OUTER, 0.0, 2.0 * PI, SEGMENTS * 2, border);
+}
+
+/// Draws the eyedropper icon with its tip `(2, 22)` pinned to `tip` and a light outline for contrast.
+fn draw_eyedropper_icon(painter: &egui::Painter, tip: Pos2) {
+    const SIZE: f32 = 22.0;
+    const SCALE: f32 = SIZE / 24.0;
+    let rect = Rect::from_min_size(tip - Vec2::new(2.0 * SCALE, 22.0 * SCALE), Vec2::splat(SIZE));
+    let outline = Color32::from_white_alpha(225);
+    for offset in [Vec2::new(-1.0, 0.0), Vec2::new(1.0, 0.0), Vec2::new(0.0, -1.0), Vec2::new(0.0, 1.0)] {
+        crate::icons::pipette_icon_at(painter, rect.translate(offset), outline);
+    }
+    crate::icons::pipette_icon_at(painter, rect, Color32::BLACK);
+}
+
+/// Adds a solid annular arc between `inner` and `outer` radii from `start` to `end` radians.
+#[allow(clippy::too_many_arguments)]
+fn annulus_arc(
+    painter: &egui::Painter,
+    center: Pos2,
+    inner: f32,
+    outer: f32,
+    start: f32,
+    end: f32,
+    steps: usize,
+    color: Color32,
+) {
+    let mut mesh = egui::Mesh::default();
+    mesh.reserve_triangles(steps * 2);
+    mesh.reserve_vertices((steps + 1) * 2);
+    for i in 0..=steps {
+        let angle = start + (end - start) * (i as f32 / steps as f32);
+        let (sin, cos) = angle.sin_cos();
+        let dir = Vec2::new(cos, sin);
+        mesh.colored_vertex(center + dir * inner, color);
+        mesh.colored_vertex(center + dir * outer, color);
+        if i < steps {
+            let base = (i * 2) as u32;
+            mesh.add_triangle(base, base + 1, base + 2);
+            mesh.add_triangle(base + 1, base + 3, base + 2);
+        }
+    }
+    painter.add(egui::Shape::mesh(mesh));
 }
 
 /// Geometry and pointer state of one frame of paint input.

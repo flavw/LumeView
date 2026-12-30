@@ -126,7 +126,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &UpdateCheck) -> Outcome {
         }
         UpdateCheck::Available(info) => {
             ui.label(egui::RichText::new(t("A new version is available.")).strong());
-            ui.label(format!("LumeView {current} → {}", info.version));
+            crate::icons::label_with_arrows(ui, &format!("LumeView {current} → {}", info.version), false);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 let download_target = info.installer_url.as_deref().unwrap_or(&info.release_url);

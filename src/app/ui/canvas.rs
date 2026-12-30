@@ -619,6 +619,14 @@ impl App {
                     self.feedback.dialog = Some(Dialog::GoTo(GoTo { number: String::new(), focus: true }));
                 }
             });
+            ui.add_enabled_ui(!self.document.files.is_empty() || self.multipage(), |ui| {
+                if item(ui, "Previous image", "") && !self.step_page(-1) {
+                    self.navigate(-1);
+                }
+                if item(ui, "Next image", "") && !self.step_page(1) {
+                    self.navigate(1);
+                }
+            });
             return;
         }
         ui.menu_button(t("Crop"), |ui| {

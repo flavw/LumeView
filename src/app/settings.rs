@@ -11,11 +11,11 @@ use eframe::egui;
 #[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Theme {
     #[default]
+    #[serde(alias = "System")]
     Dark,
     Light,
     #[serde(alias = "Blue")]
     Neon,
-    System,
 }
 
 impl Theme {
@@ -24,7 +24,6 @@ impl Theme {
         match self {
             Theme::Dark | Theme::Neon => egui::ThemePreference::Dark,
             Theme::Light => egui::ThemePreference::Light,
-            Theme::System => egui::ThemePreference::System,
         }
     }
 }
@@ -106,6 +105,12 @@ pub(crate) struct Settings {
     pub(crate) menu_transparency: u8,
     pub(crate) manual_ratio: [f32; 2],
     pub(crate) neon_color: [u8; 3],
+    /// Accent color used by the Dark theme.
+    #[serde(alias = "accent_color", default = "default_dark_accent", skip_serializing_if = "is_default_dark_accent")]
+    pub(crate) dark_accent_color: [u8; 3],
+    /// Accent color used by the Light theme.
+    #[serde(default = "default_light_accent", skip_serializing_if = "is_default_light_accent")]
+    pub(crate) light_accent_color: [u8; 3],
     pub(crate) shortcuts: std::collections::BTreeMap<String, String>,
     #[serde(skip_serializing_if = "is_default")]
     pub(crate) selection_shape: crate::selection::Shape,
@@ -209,6 +214,21 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 fn is_true(value: &bool) -> bool {
     *value
 }
+pub(crate) const DEFAULT_DARK_ACCENT: [u8; 3] = [70, 70, 70];
+pub(crate) const DEFAULT_LIGHT_ACCENT: [u8; 3] = [220, 220, 220];
+pub(crate) const DEFAULT_NEON_COLOR: [u8; 3] = [0, 255, 200];
+fn default_dark_accent() -> [u8; 3] {
+    DEFAULT_DARK_ACCENT
+}
+fn is_default_dark_accent(value: &[u8; 3]) -> bool {
+    *value == DEFAULT_DARK_ACCENT
+}
+fn default_light_accent() -> [u8; 3] {
+    DEFAULT_LIGHT_ACCENT
+}
+fn is_default_light_accent(value: &[u8; 3]) -> bool {
+    *value == DEFAULT_LIGHT_ACCENT
+}
 impl Settings {
     /// Reads the settings saved in `storage`. Missing or unreadable settings
     /// fall back to the defaults with the system language; saved shortcut
@@ -288,7 +308,9 @@ impl Default for Settings {
             zoom_top_left: false,
             menu_transparency: 0,
             manual_ratio: [2.0, 1.0],
-            neon_color: [0, 255, 200],
+            neon_color: DEFAULT_NEON_COLOR,
+            dark_accent_color: DEFAULT_DARK_ACCENT,
+            light_accent_color: DEFAULT_LIGHT_ACCENT,
             shortcuts: Default::default(),
             selection_shape: crate::selection::Shape::default(),
             selection_grid: crate::selection::Grid::default(),
@@ -420,6 +442,19 @@ mod tests {
         let saved = serde_json::to_string(&settings).unwrap();
         let restored: Settings = serde_json::from_str(&saved).unwrap();
         assert!(!restored.default_lossless_jpeg_crop);
+    }
+    #[test]
+    fn theme_accent_colors_persist_independently_and_system_migrates_to_dark() {
+        let mut settings: Settings = serde_json::from_str(r#"{"theme":"System"}"#).unwrap();
+        assert!(settings.theme == Theme::Dark);
+        assert_eq!(settings.dark_accent_color, DEFAULT_DARK_ACCENT);
+        assert_eq!(settings.light_accent_color, DEFAULT_LIGHT_ACCENT);
+        settings.dark_accent_color = [255, 120, 40];
+        settings.light_accent_color = [20, 140, 90];
+        let saved = serde_json::to_string(&settings).unwrap();
+        let restored: Settings = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.dark_accent_color, [255, 120, 40]);
+        assert_eq!(restored.light_accent_color, [20, 140, 90]);
     }
 
     /// In-memory eframe storage holding at most the `"settings"` key.

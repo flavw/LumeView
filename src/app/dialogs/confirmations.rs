@@ -370,3 +370,46 @@ pub(super) fn show_wrong_extension(
     });
     outcome
 }
+
+/// Asks whether to reset every setting, shortcut and theme preference back to factory defaults.
+pub(super) fn show_reset_defaults(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    cancel_selected: &mut bool,
+) -> Outcome {
+    let ctx = &ui.ctx().clone();
+    let mut outcome = Outcome::Keep;
+    let (switch, enter) = ctx.input_mut(|i| {
+        (
+            i.consume_key(egui::Modifiers::NONE, Key::Tab)
+                || i.consume_key(egui::Modifiers::SHIFT, Key::Tab)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowRight),
+            i.consume_key(egui::Modifiers::NONE, Key::Enter),
+        )
+    });
+    if switch {
+        *cancel_selected = !*cancel_selected;
+    }
+    ui.set_width(440.0);
+    ui.label(t("Restore all settings, shortcuts, themes, and preferences to their default values?"));
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let reset = ui.button(t("Reset"));
+        if !*cancel_selected {
+            reset.request_focus();
+        }
+        if reset.clicked() || (enter && !*cancel_selected) {
+            app.reset_to_defaults(ctx);
+            outcome = Outcome::Close;
+        }
+        let cancel = ui.button(t("Cancel"));
+        if *cancel_selected {
+            cancel.request_focus();
+        }
+        if cancel.clicked() || (enter && *cancel_selected) {
+            outcome = Outcome::Close;
+        }
+    });
+    outcome
+}

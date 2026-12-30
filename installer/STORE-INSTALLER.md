@@ -1,4 +1,4 @@
-# LumeView installer 0.43.3
+# LumeView installer 0.43.4
 
 Microsoft Store EXE installer parameters: `/S`
 

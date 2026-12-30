@@ -49,7 +49,7 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, state: &mut NewImage) -> Ou
     ui.horizontal(|ui| {
         ui.label(t("Width"));
         ui.add(egui::TextEdit::singleline(&mut state.width).desired_width(80.0));
-        if ui.small_button("↔").on_hover_text(t("Swap")).clicked() {
+        if crate::icons::swap_button(ui).clicked() {
             std::mem::swap(&mut state.width, &mut state.height);
         }
         ui.label(t("Height"));

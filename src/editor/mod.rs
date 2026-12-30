@@ -42,6 +42,8 @@ pub struct Editor {
     pub opacity: f32,
     pub exposure: f32,
     pub color: [u8; 3],
+    pub icon_color: Option<egui::Color32>,
+    pub eyedropper_previous: Option<[u8; 3]>,
     pub fill_color: [u8; 3],
     pub recent_colors: Vec<[u8; 3]>,
     pub tolerance: u8,
@@ -135,6 +137,9 @@ impl Editor {
     }
     pub fn select_tool(&mut self, tool: Tool) {
         self.tool = tool;
+        if tool != Tool::Eyedropper {
+            self.eyedropper_previous = None;
+        }
         if is_shape(tool) {
             self.shape_tool = Some(tool);
         }
@@ -211,6 +216,7 @@ impl Editor {
     }
     pub fn reset_gesture(&mut self) {
         self.heal_preview.clear();
+        self.eyedropper_previous = None;
         self.constraint_anchor = None;
         self.constraint_axis = None;
         self.start = None;

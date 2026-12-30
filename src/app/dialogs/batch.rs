@@ -302,20 +302,12 @@ pub(super) fn show(
     run_button(app, ui, state)
 }
 
-/// Draws a crisp vector up/down triangle button so it renders cleanly regardless of font glyphs.
+/// Draws a crisp vector up/down arrow button using the embedded Lucide SVG icons.
 fn arrow_button(ui: &mut egui::Ui, enabled: bool, up: bool, size: Vec2) -> bool {
     let response = ui.add_enabled(enabled, egui::Button::new("").min_size(size));
-    let rect = response.rect;
     let color = ui.style().interact(&response).fg_stroke.color;
-    let c = rect.center();
-    let dx = 4.5_f32;
-    let dy = 3.5_f32;
-    let points = if up {
-        vec![Pos2::new(c.x, c.y - dy), Pos2::new(c.x - dx, c.y + dy), Pos2::new(c.x + dx, c.y + dy)]
-    } else {
-        vec![Pos2::new(c.x, c.y + dy), Pos2::new(c.x - dx, c.y - dy), Pos2::new(c.x + dx, c.y - dy)]
-    };
-    ui.painter().add(egui::Shape::convex_polygon(points, color, egui::Stroke::NONE));
+    let icon_rect = egui::Rect::from_center_size(response.rect.center(), Vec2::splat(14.0));
+    crate::icons::arrow_icon_at(ui.painter(), icon_rect, up, color);
     response.clicked()
 }
 
@@ -613,7 +605,7 @@ fn rename_options(ui: &mut egui::Ui, state: &mut Batch) {
         };
     }
     for line in &state.preview {
-        ui.small(line);
+        crate::icons::label_with_arrows(ui, line, true);
     }
     ui.small(t(if state.options.convert || state.options.resize {
         "Numbering applies to exported files; originals are preserved."
