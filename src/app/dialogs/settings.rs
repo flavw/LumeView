@@ -87,8 +87,8 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
     ui.checkbox(&mut buttons.save, t("Save"));
     ui.checkbox(&mut buttons.previous, t("Previous"));
     ui.checkbox(&mut buttons.next, t("Next"));
-    ui.checkbox(&mut buttons.zoom_out, t("Zoom out"));
     ui.checkbox(&mut buttons.zoom_in, t("Zoom in"));
+    ui.checkbox(&mut buttons.zoom_out, t("Zoom out"));
     ui.checkbox(&mut buttons.recycle, t("Move to recycle bin"));
     ui.checkbox(&mut buttons.information, t("Image information"));
 }

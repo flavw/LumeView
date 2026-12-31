@@ -73,11 +73,11 @@ impl App {
                                 {
                                     self.navigate(1);
                                 }
-                                if self.settings.toolbar_buttons.zoom_out && tool_button(ui, "−", loaded) {
-                                    self.zoom_by(0.8);
-                                }
                                 if self.settings.toolbar_buttons.zoom_in && tool_button(ui, "+", loaded) {
                                     self.zoom_by(1.25);
+                                }
+                                if self.settings.toolbar_buttons.zoom_out && tool_button(ui, "−", loaded) {
+                                    self.zoom_by(0.8);
                                 }
                                 if self.settings.toolbar_buttons.recycle
                                     && tool_button(ui, "Move to recycle bin", self.document.path.is_some())

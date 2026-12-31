@@ -166,7 +166,7 @@ const UI_SVGS: [&str; 20] = [
     include_str!("../assets/icons/chevron-right.svg"),
     include_str!("../assets/icons/zoom-in.svg"),
     include_str!("../assets/icons/zoom-out.svg"),
-    include_str!("../assets/icons/scan.svg"),
+    include_str!("../assets/icons/scaling.svg"),
     include_str!("../assets/icons/info.svg"),
     include_str!("../assets/icons/sliders-vertical.svg"),
     include_str!("../assets/icons/maximize.svg"),
