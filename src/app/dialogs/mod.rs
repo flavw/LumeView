@@ -83,7 +83,7 @@ pub(crate) enum Dialog {
     Panorama(Panorama),
     ManualRatio(ManualRatio),
     Unsaved(Unsaved),
-    FolderEnd { selected: usize, at_start: bool, neighbor: Option<PathBuf> },
+    FolderEnd { selected: usize, just_opened: bool, at_start: bool, neighbor: Option<PathBuf> },
     Rename(Rename),
     Resize(Resize),
     CanvasSize(crate::canvas_size::Dialog),
@@ -359,8 +359,8 @@ fn show_content(
         Dialog::Saving { close_selected } => confirmations::show_saving(app, ui, close_selected),
         Dialog::GoTo(state) => go_to::show(app, ui, state),
         Dialog::Unsaved(state) => confirmations::show_unsaved(app, ui, state),
-        Dialog::FolderEnd { selected, at_start, neighbor } => {
-            confirmations::show_folder_end(app, ui, selected, *at_start, neighbor.as_deref())
+        Dialog::FolderEnd { selected, just_opened, at_start, neighbor } => {
+            confirmations::show_folder_end(app, ui, selected, just_opened, *at_start, neighbor.as_deref())
         }
         Dialog::Rename(state) => rename::show(app, ui, state),
         Dialog::ManualRatio(state) => manual_ratio::show(app, ui, state),

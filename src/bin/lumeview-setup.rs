@@ -6,7 +6,7 @@ struct Options {
     stage_only: bool,
     close_running: bool,
     target: Option<String>,
-    language: usize,
+    language: Option<usize>,
 }
 impl Options {
     fn parse(args: impl Iterator<Item = String>) -> Result<Self, String> {
@@ -24,7 +24,7 @@ impl Options {
                     options.target = Some(target);
                 }
                 _ if arg.starts_with("--lang=") => {
-                    options.language = match arg[7..].to_ascii_lowercase().as_str() {
+                    options.language = Some(match arg[7..].to_ascii_lowercase().as_str() {
                         "en" => 0,
                         "pt" => 1,
                         "es" => 2,
@@ -41,7 +41,7 @@ impl Options {
                         "nl" => 13,
                         "zh-tw" => 14,
                         _ => return Err("Supported languages: en, pt, es, fr, de, ja, it, zh, zh-tw, ru, ko, pl, tr, uk, nl.".into()),
-                    };
+                    });
                 }
                 _ => return Err(format!("Unknown argument: {arg}")),
             }
@@ -50,6 +50,29 @@ impl Options {
             return Err("--stage-only requires --target=<directory>.".into());
         }
         Ok(options)
+    }
+}
+
+/// Maps a Windows LANGID to the installer prompt table index (defaults to English).
+fn language_from_win_id(lang_id: u16) -> usize {
+    match lang_id & 0x03FF {
+        0x16 => 1, // Portuguese
+        0x0A => 2, // Spanish
+        0x0C => 3, // French
+        0x07 => 4, // German
+        0x11 => 5, // Japanese
+        0x10 => 6, // Italian
+        0x04 => match lang_id >> 10 {
+            0x01 | 0x03 | 0x05 => 14, // Chinese (Traditional: TW, HK, MO)
+            _ => 7,                   // Chinese (Simplified)
+        },
+        0x19 => 8,  // Russian
+        0x12 => 9,  // Korean
+        0x15 => 10, // Polish
+        0x1F => 11, // Turkish
+        0x22 => 12, // Ukrainian
+        0x13 => 13, // Dutch
+        _ => 0,     // English fallback
     }
 }
 
@@ -63,9 +86,16 @@ mod installer {
     };
     use windows_sys::Win32::{
         Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0},
+        Globalization::GetUserDefaultUILanguage,
         System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject},
-        UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_YESNO},
+        UI::WindowsAndMessaging::{
+            MessageBoxW, SetProcessDPIAware, IDYES, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING,
+            MB_YESNO,
+        },
     };
+    fn detect_windows_language() -> usize {
+        super::language_from_win_id(unsafe { GetUserDefaultUILanguage() })
+    }
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(Some(0)).collect()
     }
@@ -158,6 +188,9 @@ mod installer {
         }
     }
     pub fn run() -> i32 {
+        unsafe {
+            SetProcessDPIAware();
+        }
         let args: Vec<String> = std::env::args().skip(1).collect();
         let silent_requested =
             args.iter().any(|a| matches!(a.to_ascii_lowercase().as_str(), "/s" | "/silent" | "--silent"));
@@ -170,6 +203,7 @@ mod installer {
                 return 87;
             }
         };
+        let lang = options.language.unwrap_or_else(detect_windows_language);
         let prompts = [
             "Install LumeView for this user?\n\nCreates a shortcut and registers Open with. Your default apps will not be changed.",
             "Instalar o LumeView para este usuário?\n\nCria um atalho e registra Abrir com. Seus aplicativos padrão não serão alterados.",
@@ -187,7 +221,7 @@ mod installer {
             "LumeView voor deze gebruiker installeren?\n\nMaakt een snelkoppeling en voegt Openen met toe. Uw standaardapps worden niet gewijzigd.",
             "要為目前使用者安裝 LumeView 嗎？\n\n這將建立捷徑並將 LumeView 新增至「開啟檔案」，不會變更您的預設應用程式。",
         ];
-        if !options.silent && message(prompts[options.language], MB_YESNO | MB_ICONINFORMATION) != IDYES {
+        if !options.silent && message(prompts[lang], MB_YESNO | MB_ICONINFORMATION) != IDYES {
             return 1602;
         }
         let mut result = install(&options);
@@ -209,13 +243,13 @@ mod installer {
                 "LumeView is momenteel geopend.\n\nSluiten en doorgaan met installeren?",
                 "LumeView 目前正在執行。\n\n要關閉它並繼續安裝嗎？",
             ];
-            if message(close_prompts[options.language], MB_YESNO | MB_ICONWARNING) == IDYES {
+            if message(close_prompts[lang], MB_YESNO | MB_ICONWARNING) == IDYES {
                 let retry = Options {
                     silent: options.silent,
                     stage_only: options.stage_only,
                     close_running: true,
                     target: options.target.clone(),
-                    language: options.language,
+                    language: Some(lang),
                 };
                 result = install(&retry);
             } else {
@@ -242,7 +276,7 @@ mod installer {
                         "LumeView is succesvol geïnstalleerd.",
                         "LumeView 安裝成功。",
                     ];
-                    message(completed[options.language], MB_ICONINFORMATION);
+                    message(completed[lang], MB_ICONINFORMATION);
                 }
                 0
             }
@@ -265,7 +299,7 @@ mod installer {
                         "Installatie mislukt",
                         "安裝失敗",
                     ];
-                    message(&format!("{} ({code}):\n{error}", failed[options.language]), MB_ICONERROR);
+                    message(&format!("{} ({code}):\n{error}", failed[lang]), MB_ICONERROR);
                 }
                 code
             }
@@ -287,28 +321,53 @@ mod tests {
     use super::*;
     #[test]
     fn silent_flags_and_language_are_validated() {
+        assert_eq!(Options::parse(std::iter::empty()).unwrap().language, None);
         for flag in ["/S", "/silent", "--silent"] {
             let options = Options::parse([flag.into(), "--lang=fr".into()].into_iter()).unwrap();
             assert!(options.silent);
-            assert_eq!(options.language, 3);
+            assert_eq!(options.language, Some(3));
         }
         assert!(Options::parse(["--lang=xx".into()].into_iter()).is_err());
-        assert_eq!(Options::parse(["--lang=de".into()].into_iter()).unwrap().language, 4);
-        assert_eq!(Options::parse(["--lang=ja".into()].into_iter()).unwrap().language, 5);
-        assert_eq!(Options::parse(["--lang=it".into()].into_iter()).unwrap().language, 6);
-        assert_eq!(Options::parse(["--lang=zh".into()].into_iter()).unwrap().language, 7);
-        assert_eq!(Options::parse(["--lang=ru".into()].into_iter()).unwrap().language, 8);
-        assert_eq!(Options::parse(["--lang=ko".into()].into_iter()).unwrap().language, 9);
-        assert_eq!(Options::parse(["--lang=pl".into()].into_iter()).unwrap().language, 10);
-        assert_eq!(Options::parse(["--lang=tr".into()].into_iter()).unwrap().language, 11);
-        assert_eq!(Options::parse(["--lang=uk".into()].into_iter()).unwrap().language, 12);
-        assert_eq!(Options::parse(["--lang=nl".into()].into_iter()).unwrap().language, 13);
-        assert_eq!(Options::parse(["--lang=zh-TW".into()].into_iter()).unwrap().language, 14);
+        assert_eq!(Options::parse(["--lang=de".into()].into_iter()).unwrap().language, Some(4));
+        assert_eq!(Options::parse(["--lang=ja".into()].into_iter()).unwrap().language, Some(5));
+        assert_eq!(Options::parse(["--lang=it".into()].into_iter()).unwrap().language, Some(6));
+        assert_eq!(Options::parse(["--lang=zh".into()].into_iter()).unwrap().language, Some(7));
+        assert_eq!(Options::parse(["--lang=ru".into()].into_iter()).unwrap().language, Some(8));
+        assert_eq!(Options::parse(["--lang=ko".into()].into_iter()).unwrap().language, Some(9));
+        assert_eq!(Options::parse(["--lang=pl".into()].into_iter()).unwrap().language, Some(10));
+        assert_eq!(Options::parse(["--lang=tr".into()].into_iter()).unwrap().language, Some(11));
+        assert_eq!(Options::parse(["--lang=uk".into()].into_iter()).unwrap().language, Some(12));
+        assert_eq!(Options::parse(["--lang=nl".into()].into_iter()).unwrap().language, Some(13));
+        assert_eq!(Options::parse(["--lang=zh-TW".into()].into_iter()).unwrap().language, Some(14));
         assert!(Options::parse(["--stage-only".into()].into_iter()).is_err());
         assert!(Options::parse(["/invalid".into()].into_iter()).is_err());
         let options =
             Options::parse(["--stage-only".into(), "--target=C:\\test folder".into()].into_iter()).unwrap();
         assert!(options.stage_only);
         assert_eq!(options.target.as_deref(), Some("C:\\test folder"));
+    }
+
+    #[test]
+    fn windows_language_ids_map_to_supported_languages() {
+        assert_eq!(language_from_win_id(0x0409), 0); // en-US
+        assert_eq!(language_from_win_id(0x0416), 1); // pt-BR
+        assert_eq!(language_from_win_id(0x0816), 1); // pt-PT
+        assert_eq!(language_from_win_id(0x0C0A), 2); // es-ES
+        assert_eq!(language_from_win_id(0x040C), 3); // fr-FR
+        assert_eq!(language_from_win_id(0x0407), 4); // de-DE
+        assert_eq!(language_from_win_id(0x0411), 5); // ja-JP
+        assert_eq!(language_from_win_id(0x0410), 6); // it-IT
+        assert_eq!(language_from_win_id(0x0804), 7); // zh-CN
+        assert_eq!(language_from_win_id(0x1004), 7); // zh-SG
+        assert_eq!(language_from_win_id(0x0419), 8); // ru-RU
+        assert_eq!(language_from_win_id(0x0412), 9); // ko-KR
+        assert_eq!(language_from_win_id(0x0415), 10); // pl-PL
+        assert_eq!(language_from_win_id(0x041F), 11); // tr-TR
+        assert_eq!(language_from_win_id(0x0422), 12); // uk-UA
+        assert_eq!(language_from_win_id(0x0413), 13); // nl-NL
+        assert_eq!(language_from_win_id(0x0404), 14); // zh-TW
+        assert_eq!(language_from_win_id(0x0C04), 14); // zh-HK
+        assert_eq!(language_from_win_id(0x1404), 14); // zh-MO
+        assert_eq!(language_from_win_id(0x0401), 0); // unsupported -> en
     }
 }

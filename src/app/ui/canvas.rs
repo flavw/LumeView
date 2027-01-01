@@ -557,7 +557,9 @@ impl App {
     ) -> Option<Crop> {
         if response.dragged_by(egui::PointerButton::Primary) {
             if let (Some(drag), Some(p)) = (self.edits.drag_start, response.interact_pointer_pos()) {
-                return Some(dragged_crop(layout, drag, p, ctx.input(|i| i.modifiers.alt), view_ratio));
+                let (alt, shift) = ctx.input(|i| (i.modifiers.alt, i.modifiers.shift));
+                let effective_ratio = view_ratio.or_else(|| shift.then_some(1.0));
+                return Some(dragged_crop(layout, drag, p, alt, effective_ratio));
             }
         }
         None

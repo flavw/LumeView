@@ -135,6 +135,7 @@ pub(super) fn show_folder_end(
     app: &mut App,
     ui: &mut egui::Ui,
     selected: &mut usize,
+    just_opened: &mut bool,
     at_start: bool,
     neighbor: Option<&std::path::Path>,
 ) -> Outcome {
@@ -154,16 +155,22 @@ pub(super) fn show_folder_end(
     actions.push(("Close app", 3));
     actions.push(("Cancel", 4));
     let count = actions.len();
-    let (next, previous, enter) = ctx.input_mut(|i| {
-        let next = i.consume_key(egui::Modifiers::NONE, Key::Tab)
-            || i.consume_key(egui::Modifiers::NONE, Key::ArrowRight)
-            || i.consume_key(egui::Modifiers::NONE, Key::ArrowDown);
-        let previous = i.consume_key(egui::Modifiers::SHIFT, Key::Tab)
-            || i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft)
-            || i.consume_key(egui::Modifiers::NONE, Key::ArrowUp);
-        let enter = i.consume_key(egui::Modifiers::NONE, Key::Enter);
-        (next, previous, enter)
-    });
+    let (next, previous, enter) = if *just_opened {
+        // Ignore the navigation key press that opened this dialog on the same frame.
+        *just_opened = false;
+        (false, false, false)
+    } else {
+        ctx.input_mut(|i| {
+            let next = i.consume_key(egui::Modifiers::NONE, Key::Tab)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowRight)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowDown);
+            let previous = i.consume_key(egui::Modifiers::SHIFT, Key::Tab)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft)
+                || i.consume_key(egui::Modifiers::NONE, Key::ArrowUp);
+            let enter = i.consume_key(egui::Modifiers::NONE, Key::Enter);
+            (next, previous, enter)
+        })
+    };
     if next {
         *selected = (*selected + 1) % count;
     }
@@ -215,7 +222,6 @@ pub(super) fn show_folder_end(
             }
         }
     });
-    ui.small(t("Tab or arrows: select · Enter: confirm · Esc: cancel"));
     outcome
 }
 

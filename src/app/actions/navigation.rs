@@ -246,7 +246,8 @@ impl App {
                         .and_then(std::path::Path::parent)
                         .and_then(|dir| model::neighbor_folder_image(dir, at_end, self.settings.sort)),
                 };
-                self.feedback.dialog = Some(Dialog::FolderEnd { selected: 0, at_start, neighbor });
+                self.feedback.dialog =
+                    Some(Dialog::FolderEnd { selected: 0, just_opened: true, at_start, neighbor });
                 return;
             }
         }
