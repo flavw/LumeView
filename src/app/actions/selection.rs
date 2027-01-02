@@ -1,5 +1,5 @@
-//! Selection commands of the Edit menu: cut, paste into or beside the image, strips, automatic
-//! border cropping, the visible area, the last selection, and saving the selection.
+//! Selection commands of the Edit menu: cut, paste into the selection, automatic border
+//! cropping, the visible area, the last selection, and saving the selection.
 
 use crate::{
     app::{
@@ -11,7 +11,7 @@ use crate::{
     error::{Error, Result},
     model::Crop,
     platform,
-    selection::{self, Area, Side},
+    selection::{self, Area},
 };
 use eframe::egui;
 use image::{Rgba, RgbaImage};
@@ -20,10 +20,9 @@ use image::{Rgba, RgbaImage};
 const AUTO_CROP_TOLERANCE: u8 = 16;
 
 impl App {
-    /// The selection as the area that effects and fills act on, unless it is a lossless JPEG
-    /// selection.
+    /// The selection as the area that effects and fills act on.
     pub(crate) fn selection_area(&self) -> Option<Area> {
-        self.edits.selection.filter(|_| !self.edits.lossless).map(|crop| {
+        self.edits.selection.map(|crop| {
             let mut area = self.shaped(crop);
             area.inverted = self.edits.inverted;
             area
@@ -83,32 +82,6 @@ impl App {
             }
             Err(error) => self.fail(error),
         }
-    }
-    /// Paste special: places the clipboard image beside the image, on `side`.
-    pub(crate) fn paste_beside(&mut self, ctx: &egui::Context, side: Side) {
-        if !self.editable() {
-            return;
-        }
-        let color = self.background_color();
-        match self.clipboard_image() {
-            Ok(pasted) => self.edit(ctx, |image| selection::paste_beside(image, &pasted, side, color)),
-            Err(error) => self.fail(error),
-        }
-    }
-    /// Removes the rows (or, when `vertical`, the columns) that the selection spans.
-    pub(crate) fn remove_strip(&mut self, ctx: &egui::Context, vertical: bool) {
-        let Some(crop) = self.edits.selection.filter(|_| self.editable()) else {
-            return;
-        };
-        self.edit(ctx, |image| selection::remove_strip(image, crop, vertical));
-    }
-    /// Inserts a strip of the background colour as wide or tall as the selection, at its position.
-    pub(crate) fn insert_strip(&mut self, ctx: &egui::Context, vertical: bool) {
-        let Some(crop) = self.edits.selection.filter(|_| self.editable()) else {
-            return;
-        };
-        let color = self.background_color();
-        self.edit(ctx, |image| selection::insert_strip(image, crop, vertical, color));
     }
     /// Auto crop borders: crops away a uniform border, or with `show_only` just selects what
     /// would remain.

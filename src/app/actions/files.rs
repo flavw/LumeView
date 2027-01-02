@@ -538,6 +538,12 @@ impl App {
             color: [0, 0, 0],
         }));
     }
+    pub(crate) fn collage_dialog(&mut self) {
+        if self.confirm_abandon(PendingAction::Collage) {
+            return;
+        }
+        self.feedback.dialog = Some(Dialog::Collage(Default::default()));
+    }
 }
 
 /// One run of the batch dialog: what to do with each of `files`.

@@ -611,44 +611,6 @@ pub fn lossless_crop(path: &Path, crop: Crop) -> Result<FileUndo> {
     Ok(FileUndo { path: path.to_owned(), backup, expected: fingerprint(&result) })
 }
 
-/// Rotate JPEG coefficients and save a numbered copy, preserving the source.
-pub fn save_lossless_rotation(path: &Path, degrees: u16) -> Result<PathBuf> {
-    if !matches!(degrees, 90 | 180 | 270) {
-        return Err(Error::Message("Invalid rotation."));
-    }
-    let original = std::fs::read(path)?;
-    let info = jpeg_info(&original)?;
-    if info.orientation != 1 {
-        return Err(Error::Message(
-            "This JPEG has an EXIF orientation. Use regular rotation for this image.",
-        ));
-    }
-    let parent = path.parent().unwrap_or(Path::new("."));
-    let temp = stage_in(parent, "")?;
-    checked(
-        command("jpegtran")
-            .args(["-copy", "all", "-perfect", "-rotate", &degrees.to_string(), "-outfile"])
-            .arg(temp.path())
-            .arg(path),
-    )
-    .map_err(|e| Error::Detailed {
-        message:
-            "Could not rotate this JPEG losslessly without trimming its edges. The original was preserved.",
-        detail: e.to_string(),
-    })?;
-    let result = jpeg_info(&std::fs::read(temp.path())?)?;
-    let expected = if degrees == 180 { (info.width, info.height) } else { (info.height, info.width) };
-    if (result.width, result.height) != expected {
-        return Err(Error::Message("Unexpected dimensions. The original was preserved."));
-    }
-    if std::fs::read(path)? != original {
-        return Err(Error::Message("The file was changed by another program. Rotation canceled."));
-    }
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-    let ext = path.extension().unwrap_or(std::ffi::OsStr::new("jpg")).to_string_lossy();
-    publish_numbered(temp, parent, &stem, "rotate", &ext)
-}
-
 /// Save a lossless selection beside its source without changing or overwriting it.
 pub fn save_lossless_crop(path: &Path, crop: Crop) -> Result<PathBuf> {
     let parent = path.parent().unwrap_or(Path::new("."));
@@ -774,30 +736,6 @@ mod tests {
         gzip.write_all(svg).unwrap();
         gzip.finish().unwrap();
         assert_eq!(load(&compressed).unwrap().pixels.dimensions(), (24, 16));
-    }
-    #[test]
-    fn lossless_rotation_preserves_source_and_rejects_imperfect_edges() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("page.jpg");
-        export(&RgbaImage::from_pixel(64, 32, image::Rgba([80, 120, 160, 255])), &path, Format::Jpeg, 80)
-            .unwrap();
-        let original = std::fs::read(&path).unwrap();
-        for (degrees, name, dims) in [
-            (90, "page_rotate.jpg", (32, 64)),
-            (270, "page_rotate1.jpg", (32, 64)),
-            (180, "page_rotate2.jpg", (64, 32)),
-        ] {
-            let saved = save_lossless_rotation(&path, degrees).unwrap();
-            assert_eq!(saved.file_name().unwrap(), name);
-            let info = jpeg_info(&std::fs::read(saved).unwrap()).unwrap();
-            assert_eq!((info.width, info.height), dims);
-            assert_eq!(std::fs::read(&path).unwrap(), original);
-        }
-        export(&RgbaImage::from_pixel(31, 31, image::Rgba([80, 120, 160, 255])), &path, Format::Jpeg, 80)
-            .unwrap();
-        let original = std::fs::read(&path).unwrap();
-        assert!(save_lossless_rotation(&path, 90).is_err());
-        assert_eq!(std::fs::read(&path).unwrap(), original);
     }
     #[test]
     fn lossless_copies_are_numbered_and_preserve_source() {

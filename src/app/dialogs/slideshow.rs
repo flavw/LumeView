@@ -1,6 +1,5 @@
 //! The Slideshow dialog: which images, with their own time and text, timing, order, text,
-//! transition and music, and exports of the same images as a video, an HTML gallery or contact
-//! sheets.
+//! transition and music, and exports of the same images as an HTML gallery or contact sheets.
 
 use super::Outcome;
 use crate::{
@@ -21,7 +20,6 @@ pub(crate) struct SlideshowDialog {
     notes: HashMap<PathBuf, SlideNote>,
     selected: Option<usize>,
     subfolders: bool,
-    resolution: (u32, u32),
     title: String,
     thumb: u32,
 }
@@ -33,7 +31,6 @@ impl Default for SlideshowDialog {
             notes: HashMap::new(),
             selected: None,
             subfolders: false,
-            resolution: (1920, 1080),
             title: t("Gallery"),
             thumb: 240,
         }
@@ -221,30 +218,6 @@ fn contents(app: &mut App, ui: &mut egui::Ui, state: &mut SlideshowDialog) -> Ou
         let files = (!state.files.is_empty()).then(|| state.files.clone());
         app.start_slideshow(files, state.notes.clone());
         return Outcome::Close;
-    }
-    ui.separator();
-    ui.horizontal(|ui| {
-        ui.label(t("Video"));
-        for (label, size) in
-            [("1280 × 720", (1280, 720)), ("1920 × 1080", (1920, 1080)), ("3840 × 2160", (3840, 2160))]
-        {
-            ui.radio_value(&mut state.resolution, size, label);
-        }
-    });
-    if ui.add_enabled(count > 0, egui::Button::new(t("Save as video (MP4)"))).clicked() {
-        if let Some(dest) =
-            platform::file_dialog().set_file_name("slideshow.mp4").add_filter("MP4", &["mp4"]).save_file()
-        {
-            let files = images(app, state);
-            let seconds: Vec<f32> = files
-                .iter()
-                .map(|f| state.notes.get(f).and_then(|n| n.seconds).unwrap_or(app.settings.slide_seconds))
-                .collect();
-            let (resolution, music) = (state.resolution, app.settings.slide_music.clone());
-            app.run_export(move || {
-                sheets::slideshow_video(&files, &dest, &seconds, resolution, music.as_deref())
-            });
-        }
     }
     ui.separator();
     ui.horizontal(|ui| {

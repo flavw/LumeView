@@ -183,6 +183,58 @@ pub fn comfyui_summary(prompt_json: &str) -> Option<AiSummary> {
         v.as_array()?.first()?.as_str()
     }
 
+    fn link_ref(v: &Value) -> Option<(&str, Option<u64>)> {
+        let arr = v.as_array()?;
+        let id = arr.first()?.as_str()?;
+        let slot = arr.get(1).and_then(Value::as_u64);
+        Some((id, slot))
+    }
+
+    /// Reads text captured by a display node (such as `ShowText|pysssss`) linked to the same
+    /// `(node_id, output_slot)` when the source node itself does not embed its emitted text.
+    fn resolve_observer_text(
+        nodes: &serde_json::Map<String, Value>,
+        target_id: &str,
+        target_slot: Option<u64>,
+    ) -> Option<String> {
+        let mut ids: Vec<&str> = nodes.keys().map(String::as_str).collect();
+        ids.sort_unstable();
+        for observer_id in ids {
+            if observer_id == target_id {
+                continue;
+            }
+            let Some(node) = nodes.get(observer_id) else { continue };
+            let Some(inputs) = node.get("inputs").and_then(Value::as_object) else { continue };
+            let matches_link = ["text", "string", "value", "source"]
+                .iter()
+                .any(|key| inputs.get(*key).and_then(link_ref) == Some((target_id, target_slot)));
+            if !matches_link {
+                continue;
+            }
+            let class_type = node.get("class_type").and_then(Value::as_str).unwrap_or("");
+            let is_display = class_type.contains("ShowText")
+                || class_type.contains("DisplayText")
+                || class_type.contains("PreviewText")
+                || inputs.contains_key("text_0");
+            if !is_display {
+                continue;
+            }
+            let mut parts: Vec<(usize, &str)> = inputs
+                .iter()
+                .filter_map(|(k, v)| {
+                    let idx = k.strip_prefix("text_")?.parse::<usize>().ok()?;
+                    let s = v.as_str()?.trim();
+                    (!s.is_empty()).then_some((idx, s))
+                })
+                .collect();
+            if !parts.is_empty() {
+                parts.sort_by_key(|(idx, _)| *idx);
+                return Some(parts.into_iter().map(|(_, s)| s).collect::<Vec<_>>().join("\n"));
+            }
+        }
+        None
+    }
+
     fn resolve_scalar<'a>(
         nodes: &'a serde_json::Map<String, Value>,
         val: &'a Value,
@@ -246,7 +298,7 @@ pub fn comfyui_summary(prompt_json: &str) -> Option<AiSummary> {
             let trimmed = s.trim();
             return (!trimmed.is_empty()).then(|| trimmed.to_owned());
         }
-        let id = val.as_array()?.first()?.as_str()?;
+        let (id, slot) = link_ref(val)?;
         if !visited.insert(id) {
             return None;
         }
@@ -286,7 +338,8 @@ pub fn comfyui_summary(prompt_json: &str) -> Option<AiSummary> {
                 }
             }
             None
-        })();
+        })()
+        .or_else(|| resolve_observer_text(nodes, id, slot));
         visited.remove(id);
         result
     }
@@ -635,5 +688,41 @@ mod tests {
         assert_eq!(a1111.negative.as_deref(), Some("blurry, bad hands"));
         assert_eq!(a1111.steps.as_deref(), Some("28"));
         assert_eq!(a1111.model.as_deref(), Some("dreamshaper"));
+    }
+
+    #[test]
+    fn comfyui_prompts_recover_extracted_text_from_show_text_observer() {
+        let workflow = r#"{
+            "3": {"class_type": "easy wildcards", "inputs": {"text": "fallback positive"}},
+            "4": {"class_type": "easy wildcards", "inputs": {"text": "bad quality, worst quality"}},
+            "36": {"class_type": "CLIPTextEncode", "inputs": {"text": ["39", 0]}},
+            "38": {"class_type": "CLIPTextEncode", "inputs": {"text": ["4", 1]}},
+            "39": {"class_type": "RegexReplace", "inputs": {"string": ["47", 2]}},
+            "47": {
+                "class_type": "LoadImageWithPrompts",
+                "inputs": {"image": "source.png", "use_image_metadata": true, "fallback_positive": ["3", 1]}
+            },
+            "49": {
+                "class_type": "UltimateSDUpscale",
+                "inputs": {"positive": ["61", 0], "negative": ["61", 1], "steps": 18, "cfg": 6.0}
+            },
+            "61": {"class_type": "ControlNetApplyAdvanced", "inputs": {"positive": ["36", 0], "negative": ["38", 0]}},
+            "78": {
+                "class_type": "ShowText|pysssss",
+                "inputs": {"text_0": "masterpiece, best quality, absurdres, winter xmas", "text": ["47", 2]},
+                "_meta": {"title": "Extracted Positive"}
+            },
+            "79": {
+                "class_type": "ShowText|pysssss",
+                "inputs": {"text_0": "wrong slot text", "text": ["47", 3]}
+            }
+        }"#;
+        let summary = comfyui_summary(workflow).unwrap();
+        assert_eq!(
+            summary.positive.as_deref(),
+            Some("masterpiece, best quality, absurdres, winter xmas")
+        );
+        assert_eq!(summary.negative.as_deref(), Some("bad quality, worst quality"));
+        assert_eq!(summary.steps.as_deref(), Some("18"));
     }
 }

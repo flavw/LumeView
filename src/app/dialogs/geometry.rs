@@ -31,7 +31,6 @@ pub(crate) const FRAME: usize = 2;
 pub(crate) const MASK: usize = 3;
 pub(crate) const SHADOW: usize = 4;
 pub(crate) const TILE: usize = 5;
-pub(crate) const PERSPECTIVE: usize = 6;
 
 impl Operation {
     /// Every operation with its default settings, in the order of the dialog's list.
@@ -125,7 +124,7 @@ impl Operation {
                 changed |= ui.checkbox(&mut rotation.smooth, t("Smooth (antialiasing)")).changed();
                 changed |= background(ui, &mut rotation.background);
                 ui.horizontal(|ui| {
-                    if ui.button(t("Straighten by drawing a line")).clicked() {
+                    if ui.button(t("Straighten")).clicked() {
                         *straighten = true;
                     }
                     if ui.button(t("Auto-deskew")).clicked() {
@@ -345,6 +344,6 @@ mod tests {
         assert!(matches!(catalog[MASK], Operation::Mask { .. }));
         assert!(matches!(catalog[SHADOW], Operation::Shadow { .. }));
         assert!(matches!(catalog[TILE], Operation::Tile { .. }));
-        assert!(matches!(catalog[PERSPECTIVE], Operation::Perspective { .. }));
+        assert!(matches!(catalog[6], Operation::Perspective { .. }));
     }
 }

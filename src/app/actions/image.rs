@@ -1,11 +1,6 @@
-//! Whole-image commands: a new empty image and exporting the image as tiles.
+//! Whole-image commands: text placeholders and creating a new empty image.
 
-use crate::{
-    app::{messages::Message, App},
-    backend::{self, Format},
-    error::Error,
-    geometry, platform,
-};
+use crate::app::App;
 use eframe::egui::{self, Vec2};
 use image::{Rgba, RgbaImage};
 use std::sync::Arc;
@@ -80,45 +75,5 @@ impl App {
         self.view.zoom_notice = None;
         self.feedback.center_notice = None;
         self.update_texture(ctx);
-    }
-    /// Writes the image split into `columns`×`rows` tiles to a folder the user picks, as
-    /// `<name>_r<row>_c<column>` files that never replace existing ones.
-    pub(crate) fn export_tiles(&mut self, columns: u32, rows: u32, overlap: u32, format: Format) {
-        let Some(image) = self.document.image.clone().filter(|_| !self.background.busy) else {
-            return;
-        };
-        let mut dialog = platform::file_dialog();
-        if let Some(parent) = self.document.path.as_ref().and_then(|p| p.parent()) {
-            dialog = dialog.set_directory(parent);
-        }
-        let Some(folder) = dialog.pick_folder() else {
-            return;
-        };
-        let stem = self
-            .document
-            .path
-            .as_ref()
-            .and_then(|p| p.file_stem())
-            .map_or_else(|| "image".to_owned(), |s| s.to_string_lossy().into_owned());
-        let quality = self.settings.export_quality(format);
-        self.background.busy = true;
-        self.background.saves.begin();
-        self.background.jobs.spawn(move || {
-            let crops = geometry::tiles(image.width(), image.height(), columns, rows, overlap);
-            let digits = |n: u32| n.to_string().len();
-            let (row_digits, column_digits) = (digits(rows), digits(columns));
-            for (index, crop) in crops.iter().enumerate() {
-                let (row, column) = (index as u32 / columns.max(1) + 1, index as u32 % columns.max(1) + 1);
-                let name = format!("{stem}_r{row:0row_digits$}_c{column:0column_digits$}.{}", format.ext());
-                let tile = image::imageops::crop_imm(&*image, crop.x, crop.y, crop.w, crop.h).to_image();
-                if let Err(error) = backend::export_new(&tile, &folder.join(&name), format, quality) {
-                    return Message::Export(Err(Error::Detailed {
-                        message: "Export image tiles",
-                        detail: format!("{name}: {}", error.user_message()),
-                    }));
-                }
-            }
-            Message::Export(Ok(()))
-        });
     }
 }

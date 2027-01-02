@@ -45,8 +45,6 @@ pub(crate) enum Message {
     JpegWritten(error::Result<Vec<PathBuf>>),
     /// A screenshot: where it was saved, if anywhere, and its pixels; the flag restores the window.
     Captured(bool, error::Result<(Option<PathBuf>, Loaded)>),
-    /// The text recognized in the image.
-    Recognized(error::Result<String>),
     /// A thumbnail of page `n` of a document, for the Edit pages dialog.
     PageThumbnail(PathBuf, usize, Option<std::sync::Arc<RgbaImage>>),
     /// The JPEG size of the image at a quality and grayscale setting, for the Save dialog.
@@ -129,7 +127,6 @@ impl App {
             Message::Watched(path) => self.on_watched(path),
             Message::JpegWritten(result) => self.on_jpeg_written(result),
             Message::Captured(restore, result) => self.on_captured(ctx, restore, result),
-            Message::Recognized(result) => self.on_recognized(result),
             Message::PageThumbnail(path, page, pixels) => self.on_page_thumbnail(path, page, pixels),
             Message::PagesSaved(path, result) => self.on_pages_saved(path, result),
             Message::SizeEstimate(key, bytes) => {
@@ -284,7 +281,7 @@ impl App {
 
     fn on_saved(&mut self, path: PathBuf, result: error::Result<()>) {
         if result.is_ok() {
-            crate::app::settings::remember(&mut self.settings.recent_saved, &path);
+            crate::app::settings::remember(&mut self.settings.recent, &path);
         }
         self.background.busy = false;
         match result {

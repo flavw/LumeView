@@ -1,5 +1,5 @@
-//! Lossless removal of AI generation metadata from PNG, WebP, JPEG and JPEG XL containers.
-//! Pixel data is copied byte-for-byte without re-encoding.
+//! Lossless removal of metadata (AI, EXIF, XMP, IPTC, comments, timestamps) from PNG, WebP,
+//! JPEG and JPEG XL containers. Pixel data is copied byte-for-byte without re-encoding.
 
 use crate::{
     error::{Error, Result},
@@ -62,21 +62,6 @@ pub fn strip_to_copy(path: &Path) -> Result<Option<PathBuf>> {
     Ok(Some(dest))
 }
 
-fn is_ai_png_keyword(keyword: &[u8]) -> bool {
-    let lower = keyword.to_ascii_lowercase();
-    matches!(
-        lower.as_slice(),
-        b"parameters"
-            | b"prompt"
-            | b"workflow"
-            | b"comfyui"
-            | b"comment"
-            | b"description"
-            | b"negative_prompt"
-            | b"generation_data"
-    )
-}
-
 fn strip_png(data: &[u8]) -> Result<(Vec<u8>, bool)> {
     let mut out = Vec::with_capacity(data.len());
     out.extend_from_slice(PNG_SIG);
@@ -91,9 +76,8 @@ fn strip_png(data: &[u8]) -> Result<(Vec<u8>, bool)> {
             .ok_or_else(|| Error::Other("Invalid PNG chunk.".into()))?;
         let full = data.get(at..end).ok_or_else(|| Error::Other("Truncated PNG chunk.".into()))?;
         let kind = &header[4..8];
-        let payload = &full[8..8 + len];
-        let drop = matches!(kind, b"tEXt" | b"zTXt" | b"iTXt")
-            && payload.iter().position(|&b| b == 0).is_some_and(|nul| is_ai_png_keyword(&payload[..nul]));
+        // Drop all text, XMP/IPTC/AI, EXIF and timestamp chunks while preserving pixel and color chunks.
+        let drop = matches!(kind, b"tEXt" | b"zTXt" | b"iTXt" | b"eXIf" | b"tIME");
         if drop {
             changed = true;
         } else {
@@ -181,7 +165,10 @@ fn strip_jpeg(data: &[u8]) -> Result<(Vec<u8>, bool)> {
         }
         let end = at.checked_add(seg_len).ok_or(Error::Message("This is not a valid JPEG file."))?;
         let seg = data.get(at..end).ok_or(Error::Message("This is not a valid JPEG file."))?;
-        if marker == 0xe1 || marker == 0xfe {
+        let is_icc = marker == 0xe2 && seg.get(2..).is_some_and(|p| p.starts_with(b"ICC_PROFILE\0"));
+        // Drop COM (0xfe) and non-essential APPn segments (EXIF/XMP 0xe1, IPTC/8BIM 0xed, etc.),
+        // preserving JFIF (0xe0), Adobe color transform (0xee) and ICC color profiles (0xe2).
+        if marker == 0xfe || (matches!(marker, 0xe1..=0xed | 0xef) && !is_icc) {
             changed = true;
         } else {
             out.extend_from_slice(&[0xff, marker]);

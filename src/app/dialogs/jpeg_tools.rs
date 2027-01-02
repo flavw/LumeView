@@ -32,8 +32,8 @@ pub(super) fn show_lossless(app: &mut App, ui: &mut egui::Ui, state: &mut Lossle
         for (transform, label) in [
             (Transform::None, t("None")),
             (Transform::Auto, t("Upright by EXIF orientation")),
-            (Transform::Rotate90, t("Rotate 90° clockwise")),
-            (Transform::Rotate270, t("Rotate 90° counterclockwise")),
+            (Transform::Rotate90, t("Rotate 90° right")),
+            (Transform::Rotate270, t("Rotate 90° left")),
             (Transform::Rotate180, t("Rotate 180°")),
             (Transform::FlipHorizontal, t("Flip horizontally")),
             (Transform::FlipVertical, t("Flip vertically")),

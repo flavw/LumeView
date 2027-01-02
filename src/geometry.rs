@@ -2,7 +2,6 @@
 //! drop shadows. Pure functions on [`RgbaImage`]; resampling is bilinear.
 
 use crate::filters::{banded, blur};
-use crate::model::Crop;
 use image::{Rgba, RgbaImage};
 
 /// The colour at the real position (x, y) by bilinear interpolation, or `None` outside the image.
@@ -104,24 +103,6 @@ pub fn tile(image: &RgbaImage, columns: u32, rows: u32, spacing: u32, background
             background
         }
     })
-}
-
-/// The rectangles of a `columns`×`rows` split of a `w`×`h` image, row by row; each tile reaches
-/// `overlap` pixels into its neighbours.
-pub fn tiles(w: u32, h: u32, columns: u32, rows: u32, overlap: u32) -> Vec<Crop> {
-    let (columns, rows) = (columns.clamp(1, w.max(1)), rows.clamp(1, h.max(1)));
-    let edge = |i: u32, n: u32, size: u32| (u64::from(i) * u64::from(size) / u64::from(n)) as u32;
-    let mut result = Vec::new();
-    for row in 0..rows {
-        for column in 0..columns {
-            let left = edge(column, columns, w).saturating_sub(overlap);
-            let top = edge(row, rows, h).saturating_sub(overlap);
-            let right = (edge(column + 1, columns, w) + overlap).min(w);
-            let bottom = (edge(row + 1, rows, h) + overlap).min(h);
-            result.push(Crop { x: left, y: top, w: right - left, h: bottom - top });
-        }
-    }
-    result
 }
 
 /// The look of one layer of a frame.
@@ -595,18 +576,6 @@ mod tests {
         assert_eq!(tiled.get_pixel(3, 0), image.get_pixel(0, 0));
         assert_eq!(tiled.get_pixel(2, 0).0, [5, 5, 5, 255]);
         assert_eq!(tiled.get_pixel(7, 4), image.get_pixel(1, 1));
-    }
-
-    #[test]
-    fn tiles_cover_the_image_with_overlap() {
-        let split = tiles(10, 6, 3, 2, 0);
-        assert_eq!(split.len(), 6);
-        assert_eq!(split[0], Crop { x: 0, y: 0, w: 3, h: 3 });
-        assert_eq!(split[5], Crop { x: 6, y: 3, w: 4, h: 3 });
-        assert_eq!(split.iter().map(|c| u64::from(c.w * c.h)).sum::<u64>(), 60);
-        let overlapping = tiles(10, 6, 2, 1, 2);
-        assert_eq!(overlapping[0], Crop { x: 0, y: 0, w: 7, h: 6 });
-        assert_eq!(overlapping[1], Crop { x: 3, y: 0, w: 7, h: 6 });
     }
 
     #[test]

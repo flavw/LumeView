@@ -1,4 +1,4 @@
-//! In-memory edits, crop selection, undo and redo, and lossless JPEG rotation.
+//! In-memory edits, crop selection, undo and redo.
 
 use crate::{
     app::{
@@ -15,23 +15,6 @@ use image::RgbaImage;
 use std::sync::Arc;
 
 impl App {
-    pub(crate) fn rotate_lossless(&mut self, degrees: u16) {
-        if self.background.busy
-            || self.document.loading.is_some()
-            || self.edits.dirty
-            || self.document.jpeg.is_none()
-        {
-            return;
-        }
-        let Some(path) = self.document.path.clone() else {
-            return;
-        };
-        self.background.busy = true;
-        self.background.saves.begin();
-        self.background
-            .jobs
-            .spawn(move || Message::Lossless(backend::save_lossless_rotation(&path, degrees), false));
-    }
     pub(crate) fn invert_crop_ratio(&mut self) {
         if self.document.image.is_none() || self.background.busy || self.chrome.fullscreen {
             return;
@@ -78,9 +61,14 @@ impl App {
             }
         }
         let (w, h) = self.dimensions();
-        self.edits.ratio = ratio.map(|r| if r < 0.0 { w as f32 / h as f32 } else { r });
+        let next_ratio = ratio.map(|r| if r < 0.0 { w as f32 / h as f32 } else { r });
+        self.edits.ratio = next_ratio;
         self.edits.lossless = lossless;
-        self.edits.selection = Some(Crop::centered(w, h, self.edits.ratio));
+        self.edits.selection = Some(match (self.edits.selection, next_ratio) {
+            (Some(existing), Some(r)) => existing.fit_ratio(w, h, r),
+            (Some(existing), None) => existing.bounded(w, h),
+            (None, r) => Crop::centered(w, h, r),
+        });
         self.align_selection();
         self.toast(if lossless {
             "Lossless JPEG selection: Enter or Ctrl+Y saves a copy in the same folder; Esc cancels."
@@ -115,6 +103,7 @@ impl App {
             return;
         }
         self.edits.reselect = area.as_ref().map(|a| a.crop);
+        self.edits.lossless = false;
         self.start_pixel_edit(move |source| Ok(effects::apply_in(source, effect, area)));
     }
     /// Applies `effect` with the settings last used in the Effects dialog.

@@ -93,7 +93,7 @@ pub fn swap_menu_item(ui: &mut egui::Ui, from: &str, to: &str) -> bool {
     let arrow = 11.0_f32;
     let gap = 5.0_f32;
     let pad = ui.spacing().button_padding;
-    let width = (from_g.size().x + gap + arrow + gap + to_g.size().x + pad.x * 2.0).max(ui.available_width());
+    let width = from_g.size().x + gap + arrow + gap + to_g.size().x + pad.x * 2.0;
     let height = from_g.size().y.max(to_g.size().y).max(arrow) + pad.y * 2.0;
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let visuals = ui.style().interact(&response);

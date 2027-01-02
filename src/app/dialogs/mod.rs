@@ -3,13 +3,13 @@
 mod about;
 mod batch;
 mod canvas_size;
+mod collage;
 mod compare;
 mod confirmations;
 mod contact_sheet;
 mod custom_selection;
 mod dependencies;
 mod effect;
-mod export_tiles;
 pub(crate) mod geometry;
 mod go_to;
 mod help;
@@ -19,7 +19,6 @@ mod manual_ratio;
 mod multipage;
 mod new_image;
 mod page_editor;
-mod palette;
 mod panorama;
 mod rename;
 mod resize;
@@ -33,11 +32,11 @@ pub(crate) mod update;
 mod watermark;
 
 pub(crate) use batch::{Batch, BatchProfile};
+pub(crate) use collage::Collage;
 pub(crate) use compare::Compare;
 pub(crate) use confirmations::{Delete, Unsaved, WrongExtension};
 pub(crate) use contact_sheet::ContactSheet;
 pub(crate) use custom_selection::CustomSelection;
-pub(crate) use export_tiles::ExportTiles;
 pub(crate) use geometry::{Geometry, Operation as GeometryOperation};
 pub(crate) use go_to::{wildcard, GoTo};
 pub(crate) use jpeg_tools::{ExifDate, JpegText, LosslessDialog};
@@ -46,13 +45,12 @@ pub(crate) use multipage::Multipage;
 pub(crate) use search::Search;
 pub(crate) use new_image::NewImage;
 pub(crate) use page_editor::PageEditor;
-pub(crate) use palette::Palette;
 pub(crate) use panorama::Panorama;
 pub(crate) use rename::Rename;
 pub(crate) use resize::Resize;
 pub(crate) use save_as::SaveAs;
 pub(crate) use slideshow::SlideshowDialog;
-pub(crate) use tools::{Capture, Ocr, PrintSetup};
+pub(crate) use tools::{Capture, PrintSetup};
 pub(crate) use update::{ReleaseInfo, UpdateCheck};
 pub(crate) use watermark::Watermark;
 
@@ -68,6 +66,7 @@ pub(crate) enum PendingAction {
     Navigate(isize),
     Paste,
     Panorama,
+    Collage,
     Delete(bool),
     Close,
     Clear,
@@ -81,6 +80,7 @@ pub(crate) enum Dialog {
     Effect(Box<effects::Adjustment>),
     GoTo(GoTo),
     Panorama(Panorama),
+    Collage(Collage),
     ManualRatio(ManualRatio),
     Unsaved(Unsaved),
     FolderEnd { selected: usize, just_opened: bool, at_start: bool, neighbor: Option<PathBuf> },
@@ -100,12 +100,9 @@ pub(crate) enum Dialog {
     CustomSelection(CustomSelection),
     Geometry(Box<Geometry>),
     NewImage(NewImage),
-    ExportTiles(ExportTiles),
     Watermark(Box<Watermark>),
     Compare(Box<Compare>),
     Multipage(Multipage),
-    Palette(Palette),
-    PaletteTooManyColors { no_selected: bool },
     WrongExtension(WrongExtension),
     Lossless(LosslessDialog),
     JpegText(Box<JpegText>),
@@ -113,7 +110,6 @@ pub(crate) enum Dialog {
     Slideshow(SlideshowDialog),
     ContactSheet(ContactSheet),
     Capture(Capture),
-    Ocr(Box<Ocr>),
     PrintSetup(Box<PrintSetup>),
     PageEditor(Box<PageEditor>),
     UpdateCheck(UpdateCheck),
@@ -135,6 +131,7 @@ impl Dialog {
             Dialog::Effect(..) => "Effects",
             Dialog::GoTo(..) => "Go to image",
             Dialog::Panorama(..) => "Create panorama",
+            Dialog::Collage(..) => "Create collage",
             Dialog::Unsaved(..) => "Unsaved changes",
             Dialog::FolderEnd { at_start: true, .. } => "Start of folder",
             Dialog::FolderEnd { at_start: false, .. } => "End of folder",
@@ -155,11 +152,9 @@ impl Dialog {
             Dialog::CustomSelection(..) => "Create custom selection",
             Dialog::Geometry(..) => "Transform",
             Dialog::NewImage(..) => "New image",
-            Dialog::ExportTiles(..) => "Export image tiles",
             Dialog::Watermark(..) => "Insert watermark image",
             Dialog::Compare(..) => "Compare images",
             Dialog::Multipage(..) => "Create multipage document",
-            Dialog::Palette(..) | Dialog::PaletteTooManyColors { .. } => "Palette",
             Dialog::WrongExtension(..) => "Incorrect file extension",
             Dialog::Lossless(..) => "Lossless JPEG operations",
             Dialog::JpegText(..) => "Comment and IPTC",
@@ -167,7 +162,6 @@ impl Dialog {
             Dialog::Slideshow(..) => "Slideshow",
             Dialog::ContactSheet(..) => "Contact sheet",
             Dialog::Capture(..) => "Screen capture",
-            Dialog::Ocr(..) => "Recognize text (OCR)",
             Dialog::PrintSetup(..) => "Print",
             Dialog::PageEditor(..) => "Edit pages",
             Dialog::UpdateCheck(..) => "Check for updates",
@@ -210,6 +204,7 @@ impl App {
         let batch_art =
             matches!(dialog, Dialog::Batch(..)).then(|| self.dialog_art.texture(ctx, dialog_art::Kind::Batch));
         let batch_width = (ctx.screen_rect().width() - 48.0).clamp(640.0, 1040.0);
+        let effect_width = (ctx.screen_rect().width() - 48.0).clamp(760.0, 1180.0);
         let information_width = (ctx.screen_rect().width() - 64.0).clamp(120.0, 760.0);
         let information_height = (ctx.screen_rect().height() - 220.0).clamp(80.0, 480.0);
         egui::Window::new(t(title))
@@ -225,6 +220,8 @@ impl App {
                             information_width
                         } else if matches!(dialog, Dialog::Batch(..)) {
                             batch_width
+                        } else if matches!(dialog, Dialog::Effect(..)) {
+                            effect_width
                         } else {
                             650.0
                         },
@@ -234,6 +231,8 @@ impl App {
                     ui.set_width(information_width);
                 } else if matches!(dialog, Dialog::Batch(..)) {
                     ui.set_width(batch_width);
+                } else if matches!(dialog, Dialog::Effect(..)) {
+                    ui.set_width(effect_width);
                 }
                 ui.spacing_mut().item_spacing = Vec2::new(10.0, 10.0);
                 ui.spacing_mut().button_padding = Vec2::new(14.0, 7.0);
@@ -280,7 +279,6 @@ impl App {
                         | Dialog::FolderEnd { .. }
                         | Dialog::Unsaved(..)
                         | Dialog::CanvasSize(..)
-                        | Dialog::PaletteTooManyColors { .. }
                         | Dialog::WrongExtension(..)
                         | Dialog::ResetDefaults { .. }
                 ) {
@@ -292,10 +290,8 @@ impl App {
                             | Dialog::CustomSelection(..)
                             | Dialog::Geometry(..)
                             | Dialog::NewImage(..)
-                            | Dialog::ExportTiles(..)
                             | Dialog::Watermark(..)
                             | Dialog::Multipage(..)
-                            | Dialog::Palette(..)
                             | Dialog::Lossless(..)
                             | Dialog::JpegText(..)
                             | Dialog::ExifDate(..)
@@ -369,14 +365,9 @@ fn show_content(
         Dialog::CustomSelection(state) => custom_selection::show(app, ui, state),
         Dialog::Geometry(state) => geometry::show(app, ui, state),
         Dialog::NewImage(state) => new_image::show(app, ui, state),
-        Dialog::ExportTiles(state) => export_tiles::show(app, ui, state),
         Dialog::Watermark(state) => watermark::show(app, ui, state),
         Dialog::Compare(state) => compare::show(app, ui, state),
         Dialog::Multipage(state) => multipage::show(app, ui, state),
-        Dialog::Palette(state) => palette::show(app, ui, state),
-        Dialog::PaletteTooManyColors { no_selected } => {
-            confirmations::show_palette_too_many_colors(app, ui, no_selected)
-        }
         Dialog::WrongExtension(state) => confirmations::show_wrong_extension(app, ui, state),
         Dialog::Lossless(state) => jpeg_tools::show_lossless(app, ui, state),
         Dialog::JpegText(state) => jpeg_tools::show_text(app, ui, state),
@@ -384,7 +375,6 @@ fn show_content(
         Dialog::Slideshow(state) => slideshow::show(app, ui, state),
         Dialog::ContactSheet(state) => contact_sheet::show(app, ui, state),
         Dialog::Capture(state) => tools::show_capture(app, ui, state),
-        Dialog::Ocr(state) => tools::show_ocr(app, ui, state),
         Dialog::PrintSetup(state) => tools::show_print(app, ui, state),
         Dialog::PageEditor(state) => page_editor::show(app, ui, state),
         Dialog::CanvasSize(state) => canvas_size::show(app, ui, state),
@@ -398,6 +388,7 @@ fn show_content(
         Dialog::Help => help::show(ui, shortcuts_art),
         Dialog::Search(state) => search::show(app, ui, state),
         Dialog::Panorama(state) => panorama::show(app, ui, state),
+        Dialog::Collage(state) => collage::show(app, ui, state),
         Dialog::Batch(state) => batch::show(app, ui, state, batch_art),
         Dialog::UpdateCheck(state) => update::show(ui, state),
         Dialog::ResetDefaults { cancel_selected } => {

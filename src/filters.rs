@@ -247,17 +247,6 @@ pub fn oil_paint(source: &RgbaImage, radius: u8) -> RgbaImage {
     })
 }
 
-/// Scatters pixels: each one takes the colour of a random neighbour up to `amount` pixels away.
-pub fn explosion(source: &RgbaImage, amount: u8) -> RgbaImage {
-    let a = u32::from(amount.max(1));
-    let span = 2 * a + 1;
-    banded(source.width(), source.height(), |x, y| {
-        let dx = i64::from(hash(x, y, 1) % span) - i64::from(a);
-        let dy = i64::from(hash(x, y, 2) % span) - i64::from(a);
-        clamped(source, i64::from(x) + dx, i64::from(y) + dy)
-    })
-}
-
 /// Blocks of `size`×`size` pixels, each filled with its mean colour.
 pub fn pixelize(source: &RgbaImage, size: u32) -> RgbaImage {
     let size = size.max(1);
@@ -275,25 +264,6 @@ pub fn pixelize(source: &RgbaImage, size: u32) -> RgbaImage {
     let means: Vec<[u8; 4]> =
         sums.iter().map(|s| std::array::from_fn(|c| (s[c] / s[4].max(1)) as u8)).collect();
     banded(w, h, |x, y| means[(y / size) as usize * columns + (x / size) as usize])
-}
-
-/// A raised button: a light bevel `width` pixels wide on the top and left edges, a dark one on
-/// the bottom and right.
-pub fn button_3d(source: &RgbaImage, width: u32) -> RgbaImage {
-    let (w, h) = source.dimensions();
-    let bevel = width.max(1);
-    banded(w, h, |x, y| {
-        let mut p = source.get_pixel(x, y).0;
-        let near_light = x.min(y);
-        let near_dark = (w - 1 - x).min(h - 1 - y);
-        if near_light.min(near_dark) < bevel {
-            let lighten = near_light < near_dark || (near_light == near_dark && x + y < w.min(h));
-            for v in &mut p[..3] {
-                *v = if lighten { *v + (255 - *v) / 2 } else { *v / 2 };
-            }
-        }
-        p
-    })
 }
 
 /// Stained glass: irregular cells about `size` pixels wide, each in its mean colour, separated
@@ -477,7 +447,6 @@ mod tests {
             sharpen(&flat, 99),
             median(&flat, 3),
             oil_paint(&flat, 3),
-            explosion(&flat, 5),
             pixelize(&flat, 4),
             tilt_shift(&flat, Focus { center: 0.5, size: 0.2, circle: false }, 3.0, 100.0),
         ] {
@@ -546,15 +515,6 @@ mod tests {
     }
 
     #[test]
-    fn button_lightens_top_left_and_darkens_bottom_right() {
-        let image = RgbaImage::from_pixel(10, 10, Rgba([100, 100, 100, 255]));
-        let button = button_3d(&image, 2);
-        assert_eq!(button.get_pixel(0, 5)[0], 177);
-        assert_eq!(button.get_pixel(9, 5)[0], 50);
-        assert_eq!(button.get_pixel(5, 5)[0], 100);
-    }
-
-    #[test]
     fn stained_glass_draws_lead_between_cells() {
         let glass = stained_glass(&checker(40, 30), 10);
         assert!(glass.pixels().any(|p| p.0 == [30, 30, 30, 90]));
@@ -568,12 +528,6 @@ mod tests {
         let tilted = tilt_shift(&image, Focus { center: 0.5, size: 0.2, circle: false }, 2.0, 100.0);
         assert_eq!(tilted.get_pixel(5, 20), image.get_pixel(5, 20));
         assert_ne!(tilted.get_pixel(5, 0), image.get_pixel(5, 0));
-    }
-
-    #[test]
-    fn explosion_is_repeatable() {
-        let image = checker(16, 16);
-        assert_eq!(explosion(&image, 4), explosion(&image, 4));
     }
 
     #[test]
@@ -630,9 +584,7 @@ mod bench {
         time("edges", &|| edges(&image));
         time("oil paint 3", &|| oil_paint(&image, 3));
         time("oil paint 6", &|| oil_paint(&image, 6));
-        time("explosion", &|| explosion(&image, 5));
         time("pixelize", &|| pixelize(&image, 10));
-        time("button", &|| button_3d(&image, 10));
         time("stained glass", &|| stained_glass(&image, 24));
         time("tilt-shift", &|| {
             tilt_shift(&image, Focus { center: 0.5, size: 0.2, circle: false }, 6.0, 130.0)

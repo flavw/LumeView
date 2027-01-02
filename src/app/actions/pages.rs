@@ -160,21 +160,6 @@ impl App {
             .jobs
             .spawn(move || Message::Export(pages::extract(&path, &folder, &stem).map(|_| ())));
     }
-    /// Adds the image as the last page of a TIFF or PDF document the user picks.
-    pub(crate) fn append_to_document(&mut self) {
-        let Some(image) = self.document.image.clone().filter(|_| !self.background.busy) else {
-            return;
-        };
-        let Some(document) = platform::file_dialog()
-            .add_filter(t("TIFF or PDF document"), &["tif", "tiff", "pdf"])
-            .pick_file()
-        else {
-            return;
-        };
-        self.background.busy = true;
-        self.background.saves.begin();
-        self.background.jobs.spawn(move || Message::Export(pages::append(&document, &image)));
-    }
     /// Builds a TIFF or PDF document from `files` at a destination the user picks.
     pub(crate) fn create_document(&mut self, files: Vec<PathBuf>, format: Format) {
         if files.is_empty() || self.background.busy {

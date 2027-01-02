@@ -326,8 +326,8 @@ impl App {
             );
         }
     }
-    /// Starts a new free selection when a drag begins on the image outside the current selection.
-    /// Returns whether it started.
+    /// Starts a new free selection when a drag begins on the canvas outside the current selection.
+    /// Points outside the image are clamped to its edges. Returns whether it started.
     fn start_free_selection(
         &mut self,
         ctx: &egui::Context,
@@ -337,7 +337,6 @@ impl App {
         view_selection: &mut Option<Crop>,
         view_ratio: &mut Option<f32>,
     ) -> bool {
-        let ImageLayout { shown, .. } = *layout;
         let mut free_selection_started = false;
         if !editing
             && !self.chrome.fullscreen
@@ -349,7 +348,7 @@ impl App {
             if let Some(origin) = ctx.input(|i| i.pointer.press_origin()) {
                 let touches_selection =
                     view_selection.is_some_and(|crop| layout.screen_rect(crop).expand(14.0).contains(origin));
-                if shown.contains(origin) && !touches_selection {
+                if layout.rect.contains(origin) && !touches_selection {
                     let (x, y) = layout.pixel_at(origin);
                     let crop = Crop { x, y, w: 1, h: 1 };
                     if !(self.edits.editor.enabled && self.edits.editor.tool == paint::Tool::Crop) {

@@ -224,9 +224,7 @@ pub enum Effect {
     Emboss,
     Edges,
     OilPaint(u8),
-    Explosion(u8),
     Pixelize(u32),
-    Button3d(u32),
     StainedGlass(u32),
     TiltShift {
         focus: filters::Focus,
@@ -267,9 +265,7 @@ pub fn catalog() -> Vec<Effect> {
         Effect::Emboss,
         Effect::Edges,
         Effect::OilPaint(3),
-        Effect::Explosion(5),
         Effect::Pixelize(10),
-        Effect::Button3d(10),
         Effect::StainedGlass(24),
         Effect::TiltShift {
             focus: filters::Focus { center: 0.55, size: 0.2, circle: false },
@@ -317,9 +313,7 @@ impl Effect {
             Effect::Emboss => t("Emboss"),
             Effect::Edges => t("Edge detection"),
             Effect::OilPaint(_) => t("Oil paint"),
-            Effect::Explosion(_) => t("Explosion"),
             Effect::Pixelize(_) => t("Pixelize"),
-            Effect::Button3d(_) => t("3D button"),
             Effect::StainedGlass(_) => t("Stained glass"),
             Effect::TiltShift { .. } => t("Tilt-shift (miniature)"),
         }
@@ -338,7 +332,6 @@ impl Effect {
                 | Effect::Emboss
                 | Effect::Edges
                 | Effect::OilPaint(_)
-                | Effect::Explosion(_)
                 | Effect::Pixelize(_)
                 | Effect::StainedGlass(_)
         )
@@ -471,14 +464,8 @@ impl Effect {
                     ui.add(egui::Slider::new(strength, 0.0..=100.0).suffix("%").text(t("Strength"))).changed();
                 changed |= slider(ui, radius, 0.1..=0.95, "Radius");
             }
-            Effect::Explosion(amount) => {
-                changed |= ui.add(egui::Slider::new(amount, 1..=50).text(t("Amount"))).changed();
-            }
             Effect::Pixelize(size) | Effect::StainedGlass(size) => {
                 changed |= ui.add(egui::Slider::new(size, 3..=100).text(t("Cell size"))).changed();
-            }
-            Effect::Button3d(width) => {
-                changed |= ui.add(egui::Slider::new(width, 1..=200).text(t("Border width"))).changed();
             }
             Effect::TiltShift { focus, blur, saturation } => {
                 changed |= ui.checkbox(&mut focus.circle, t("Round sharp area")).changed();
@@ -512,9 +499,7 @@ pub fn apply(source: &RgbaImage, effect: Effect) -> RgbaImage {
         Effect::Emboss => filters::emboss(source),
         Effect::Edges => filters::edges(source),
         Effect::OilPaint(radius) => filters::oil_paint(source, radius),
-        Effect::Explosion(amount) => filters::explosion(source, amount),
         Effect::Pixelize(size) => filters::pixelize(source, size),
-        Effect::Button3d(width) => filters::button_3d(source, width),
         Effect::StainedGlass(size) => filters::stained_glass(source, size),
         Effect::TiltShift { focus, blur, saturation } => filters::tilt_shift(source, focus, blur, saturation),
         Effect::Curves(curves) => {
@@ -704,7 +689,7 @@ pub struct Adjustment {
     after: Option<egui::TextureHandle>,
 }
 
-const PREVIEW: (u32, u32) = (300, 220);
+const PREVIEW: (u32, u32) = (540, 440);
 
 impl Adjustment {
     pub fn new(source: &RgbaImage, region: Option<Crop>, catalog: Vec<Effect>, selected: usize) -> Self {
@@ -736,48 +721,142 @@ impl Adjustment {
     /// Shows the dialog; true when the user applies the effect.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = false;
-        egui::ComboBox::from_id_salt("effect-choice")
-            .width(260.0)
-            .height(600.0)
-            .selected_text(self.effect().name())
-            .show_ui(ui, |ui| {
-                for (index, effect) in self.catalog.iter().enumerate() {
-                    changed |= ui.selectable_value(&mut self.selected, index, effect.name()).changed();
-                }
-            });
-        ui.add_space(4.0);
-        changed |= self.catalog[self.selected].controls(ui, &self.histogram);
-        let effect = self.effect();
-        let spatial = effect.spatial();
-        let base = if spatial { &self.detail } else { &self.overview };
-        if self.before.as_ref().is_none_or(|(detail, _)| *detail != spatial) {
-            self.before = Some((spatial, texture(ui.ctx(), "effect-before", base)));
-            changed = true;
-        }
-        if changed || self.after.is_none() {
-            let preview = texture(ui.ctx(), "effect-after", &apply(base, effect));
-            self.after = Some(preview);
-        }
-        ui.add_space(4.0);
+        let mut apply_clicked = false;
+        // Fixed 3-column pixel budgets guarantee identical width and height across every effect.
+        let screen = ui.ctx().screen_rect();
+        let total_width = (screen.width() - 80.0).clamp(720.0, 1140.0);
+        let frame_pad = 14.0_f32; // 2 * (6px inner margin + 1px group stroke)
+        let controls_pad = 22.0_f32; // 2 * (10px inner margin + 1px group stroke)
+        let gap = 12.0_f32;
+        let sidebar_inner = 200.0_f32;
+        let button_w = sidebar_inner - 14.0;
+        let controls_outer = 360.0_f32;
+        let controls_inner = controls_outer - controls_pad;
+        let preview_inner_w = (total_width - (sidebar_inner + frame_pad) - controls_outer - 2.0 * gap)
+            .max(220.0);
+        let panel_h = (screen.height() - 220.0).clamp(320.0, PREVIEW.1 as f32);
+        let preview_size = egui::vec2(preview_inner_w, panel_h);
+        let sidebar_h = panel_h + 24.0;
+
         ui.horizontal_top(|ui| {
-            for (label, handle) in
-                [(t("Before"), self.before.as_ref().map(|b| &b.1)), (t("After"), self.after.as_ref())]
-            {
+            ui.spacing_mut().item_spacing.x = gap;
+
+            // 1. Left column: single-click effect selector grouped with subtle dividers.
+            egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(6, 6)).show(ui, |ui| {
+                ui.set_width(sidebar_inner);
+                ui.set_max_width(sidebar_inner);
+                egui::ScrollArea::vertical()
+                    .id_salt("effect-sidebar")
+                    .max_height(sidebar_h)
+                    .max_width(sidebar_inner)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        // ScrollArea inherits horizontal_top unless wrapped in a vertical layout.
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            for (index, effect) in self.catalog.iter().enumerate() {
+                                if index > 0
+                                    && matches!(
+                                        effect,
+                                        Effect::InvertChannel(_) | Effect::Sharpen(_) | Effect::Emboss
+                                    )
+                                {
+                                    ui.add_space(3.0);
+                                    ui.separator();
+                                    ui.add_space(3.0);
+                                }
+                                let selected = self.selected == index;
+                                let button = egui::Button::new(effect.name())
+                                    .selected(selected)
+                                    .frame(selected)
+                                    .truncate()
+                                    .min_size(egui::vec2(button_w, 24.0));
+                                if ui.add_sized(egui::vec2(button_w, 24.0), button).clicked() && !selected {
+                                    self.selected = index;
+                                    changed = true;
+                                }
+                            }
+                        });
+                    });
+            });
+
+            // Resolve and refresh the preview texture after any sidebar click.
+            let effect = self.effect();
+            let spatial = effect.spatial();
+            let base = if spatial { &self.detail } else { &self.overview };
+            if self.before.as_ref().is_none_or(|(detail, _)| *detail != spatial) {
+                self.before = Some((spatial, texture(ui.ctx(), "effect-before", base)));
+                changed = true;
+            }
+            if changed || self.after.is_none() {
+                let preview = texture(ui.ctx(), "effect-after", &apply(base, effect));
+                self.after = Some(preview);
+            }
+
+            // 2. Center column: large preview of the effect result only.
+            egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(6, 6)).show(ui, |ui| {
+                ui.set_width(preview_inner_w);
+                ui.set_max_width(preview_inner_w);
                 ui.vertical(|ui| {
-                    ui.small(label);
-                    if let Some(handle) = handle {
-                        ui.image((handle.id(), handle.size_vec2()));
+                    ui.horizontal(|ui| {
+                        ui.strong(egui::RichText::new(effect.name()).size(14.5));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if self.on_selection {
+                                ui.small(t("The effect applies to the selection."));
+                            } else if spatial {
+                                ui.small(t("The preview shows a detail at 100%."));
+                            }
+                        });
+                    });
+                    let (slot, _) = ui.allocate_exact_size(preview_size, egui::Sense::hover());
+                    ui.painter().rect_filled(slot, 2.0, egui::Color32::from_gray(24));
+                    if let Some(handle) = self.after.as_ref() {
+                        let size = handle.size_vec2();
+                        let scale =
+                            (preview_size.x / size.x.max(1.0)).min(preview_size.y / size.y.max(1.0));
+                        let drawn = size * scale;
+                        let img_rect = egui::Rect::from_center_size(slot.center(), drawn);
+                        ui.painter().image(
+                            handle.id(),
+                            img_rect,
+                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                            egui::Color32::WHITE,
+                        );
                     }
                 });
-            }
+            });
+
+            // 3. Right column: fixed-size settings panel beside the preview + Apply button.
+            egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+                ui.set_width(controls_inner);
+                ui.set_max_width(controls_inner);
+                ui.vertical(|ui| {
+                    let scroll_h = (sidebar_h - 40.0).max(160.0);
+                    egui::ScrollArea::vertical()
+                        .id_salt("effect-controls")
+                        .max_height(scroll_h)
+                        .max_width(controls_inner)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().slider_width = 135.0;
+                                let controls_changed =
+                                    self.catalog[self.selected].controls(ui, &self.histogram);
+                                if controls_changed {
+                                    self.after = None;
+                                    ui.ctx().request_repaint();
+                                }
+                            });
+                        });
+                    ui.add_space(4.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        apply_clicked = ui.button(egui::RichText::new(t("Apply")).strong()).clicked();
+                    });
+                });
+            });
         });
-        if spatial {
-            ui.small(t("The preview shows a detail at 100%."));
-        }
-        if self.on_selection {
-            ui.small(t("The effect applies to the selection."));
-        }
-        ui.button(t("Apply")).clicked()
+
+        apply_clicked
     }
 }
 
@@ -1042,6 +1121,37 @@ mod tests {
         for (index, effect) in catalog.iter().enumerate() {
             assert_eq!(position(&catalog, *effect), index);
             assert!(!effect.name().is_empty());
+        }
+    }
+    #[test]
+    fn effects_dialog_width_stays_stable_across_frames() {
+        let source = RgbaImage::from_pixel(640, 480, image::Rgba([80, 120, 160, 255]));
+        let mut adj = Adjustment::new(&source, None, catalog(), 0);
+        let ctx = egui::Context::default();
+        let mut sizes = Vec::new();
+        for sel in 0..catalog().len() {
+            adj.selected = sel;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0))),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                let resp = egui::Window::new("Effects browser")
+                    .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                    .show(ctx, |ui| {
+                        let effect_width = (ctx.screen_rect().width() - 48.0).clamp(760.0, 1180.0);
+                        ui.set_max_width(effect_width);
+                        ui.set_width(effect_width);
+                        adj.ui(ui);
+                    })
+                    .unwrap();
+                sizes.push(resp.response.rect.size());
+            });
+        }
+        assert!(sizes[2].x <= 1220.0, "dialog grew too wide: {:?}", sizes[2]);
+        for (i, s) in sizes.iter().enumerate().skip(2) {
+            assert!((s.x - sizes[2].x).abs() < 1.0, "width drifted at effect {i}: {s:?} vs {:?}", sizes[2]);
+            assert!((s.y - sizes[2].y).abs() < 1.0, "height drifted at effect {i}: {s:?} vs {:?}", sizes[2]);
         }
     }
 }

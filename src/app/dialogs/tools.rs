@@ -47,60 +47,6 @@ pub(super) fn show_capture(app: &mut App, ui: &mut egui::Ui, state: &mut Capture
     Outcome::Keep
 }
 
-/// State of the text recognition dialog.
-pub(crate) struct Ocr {
-    languages: Vec<String>,
-    language: String,
-    pub(crate) text: String,
-}
-
-impl Ocr {
-    pub(crate) fn new() -> Self {
-        let languages = crate::app::actions::ocr_languages();
-        let preferred = match crate::platform::system_locale().unwrap_or_default().get(..2).unwrap_or("") {
-            "pt" => "por",
-            "es" => "spa",
-            "fr" => "fra",
-            "de" => "deu",
-            "it" => "ita",
-            "ja" => "jpn",
-            _ => "eng",
-        };
-        let language =
-            languages.iter().find(|l| *l == preferred).or(languages.first()).cloned().unwrap_or_default();
-        Self { languages, language, text: String::new() }
-    }
-}
-
-pub(super) fn show_ocr(app: &mut App, ui: &mut egui::Ui, state: &mut Ocr) -> Outcome {
-    ui.set_width(520.0);
-    if state.languages.is_empty() {
-        ui.colored_label(ui.visuals().warn_fg_color, t("Text recognition needs Tesseract."));
-    }
-    ui.horizontal(|ui| {
-        ui.label(t("Language"));
-        egui::ComboBox::from_id_salt("ocr-language").selected_text(&state.language).show_ui(ui, |ui| {
-            for language in &state.languages {
-                ui.selectable_value(&mut state.language, language.clone(), language);
-            }
-        });
-        if ui.add_enabled(!app.background.busy, egui::Button::new(t("Recognize"))).clicked() {
-            state.text.clear();
-            app.recognize_text(state.language.clone());
-        }
-    });
-    if app.edits.selection.is_some() {
-        ui.small(t("Only the selection is read."));
-    }
-    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-        ui.add(egui::TextEdit::multiline(&mut state.text).desired_rows(12).desired_width(f32::INFINITY));
-    });
-    if ui.add_enabled(!state.text.is_empty(), egui::Button::new(t("Copy the text"))).clicked() {
-        ui.ctx().copy_text(state.text.clone());
-    }
-    Outcome::Keep
-}
-
 /// State of the Print dialog.
 pub(crate) struct PrintSetup {
     layout: Layout,

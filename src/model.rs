@@ -40,6 +40,33 @@ impl Crop {
         }
     }
 
+    /// Fits `self` to width/height `ratio`, preserving its center inside the image.
+    pub fn fit_ratio(self, image_width: u32, image_height: u32, ratio: f32) -> Self {
+        let c = self.bounded(image_width, image_height);
+        if !ratio.is_finite() || ratio <= 0.0 {
+            return c;
+        }
+        let r = f64::from(ratio);
+        let (mut w, mut h) = (f64::from(c.w), f64::from(c.h));
+        if w / h > r {
+            w = h * r;
+        } else {
+            h = w / r;
+        }
+        let new_w = (w.round() as u32).clamp(1, image_width);
+        let new_h = (h.round() as u32).clamp(1, image_height);
+        let center_axis = |origin: u32, old_size: u32, new_size: u32, max_origin: u32| {
+            let offset = (i64::from(old_size) - i64::from(new_size)) / 2;
+            (i64::from(origin) + offset).clamp(0, i64::from(max_origin)) as u32
+        };
+        Self {
+            x: center_axis(c.x, c.w, new_w, image_width - new_w),
+            y: center_axis(c.y, c.h, new_h, image_height - new_h),
+            w: new_w,
+            h: new_h,
+        }
+    }
+
     /// Alt-drag: resize opposing edges around the original center, in image pixels.
     pub fn resize_centered(self, handle: u8, dx: i64, dy: i64, iw: u32, ih: u32, ratio: Option<f32>) -> Self {
         let c = self.bounded(iw, ih);

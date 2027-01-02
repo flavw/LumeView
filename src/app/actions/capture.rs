@@ -1,54 +1,14 @@
-//! Screen capture, text recognition (OCR) and printing with a page layout.
+//! Screen capture and printing with a page layout.
 
 use crate::{
-    app::{dialogs::Dialog, messages::Message, App},
-    backend::{self, checked, command, Loaded},
-    error::{Error, Result},
+    app::messages::Message,
+    app::App,
+    backend::{self, Loaded},
+    error::Result,
     platform, print_layout, text_layer, text_style,
 };
 use eframe::egui::{self, Vec2};
 use std::{path::PathBuf, sync::Arc, time::Duration};
-
-/// Languages installed for Tesseract, from `tesseract --list-langs`.
-pub(crate) fn ocr_languages() -> Vec<String> {
-    checked(command("tesseract").arg("--list-langs"))
-        .map(|out| {
-            String::from_utf8_lossy(&out)
-                .lines()
-                .skip(1)
-                .map(str::trim)
-                .filter(|l| !l.is_empty() && *l != "osd")
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// The text in `image` read by Tesseract in `language`, followed by any QR or barcode that
-/// zbarimg decodes.
-fn recognize(image: &image::RgbaImage, language: &str) -> Result<String> {
-    let input = tempfile::Builder::new().suffix(".png").tempfile()?;
-    image
-        .save_with_format(input.path(), image::ImageFormat::Png)
-        .map_err(|e| Error::Detailed { message: "Write temporary PNG", detail: e.to_string() })?;
-    let mut tesseract = command("tesseract");
-    tesseract.arg(input.path()).arg("stdout");
-    if !language.is_empty() {
-        tesseract.args(["-l", language]);
-    }
-    let text = checked(&mut tesseract).map_err(|e| Error::Detailed {
-        message: "Text recognition needs Tesseract.",
-        detail: e.to_string(),
-    })?;
-    let mut text = String::from_utf8_lossy(&text).trim().to_owned();
-    if let Ok(codes) = checked(command("zbarimg").args(["-q", "--raw"]).arg(input.path())) {
-        let codes = String::from_utf8_lossy(&codes).trim().to_owned();
-        if !codes.is_empty() {
-            text.push_str(&format!("\n\n— {} —\n{codes}", crate::i18n::t("Codes")));
-        }
-    }
-    Ok(text)
-}
 
 impl App {
     /// Takes a screenshot after `delay`, hiding the window first with `hide`, and opens it as a new
@@ -110,31 +70,6 @@ impl App {
                 self.document.image = Some(loaded.pixels);
                 self.view.pan = Vec2::ZERO;
                 self.update_texture(ctx);
-            }
-            Err(error) => self.fail(error),
-        }
-    }
-    /// Reads the text of the image, or of the selection, in the background.
-    pub(crate) fn recognize_text(&mut self, language: String) {
-        let Some(image) = self.document.image.clone().filter(|_| !self.background.busy) else {
-            return;
-        };
-        let part = self
-            .edits
-            .selection
-            .map(|c| Arc::new(image::imageops::crop_imm(&*image, c.x, c.y, c.w, c.h).to_image()));
-        self.background.busy = true;
-        self.background
-            .jobs
-            .spawn(move || Message::Recognized(recognize(part.as_deref().unwrap_or(&image), &language)));
-    }
-    pub(crate) fn on_recognized(&mut self, result: Result<String>) {
-        self.background.busy = false;
-        match result {
-            Ok(text) => {
-                if let Some(Dialog::Ocr(state)) = &mut self.feedback.dialog {
-                    state.text = if text.is_empty() { crate::i18n::t("No text was found.") } else { text };
-                }
             }
             Err(error) => self.fail(error),
         }

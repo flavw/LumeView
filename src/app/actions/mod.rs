@@ -11,7 +11,6 @@ mod selection;
 mod view;
 mod watch;
 
-pub(crate) use capture::ocr_languages;
 pub(crate) use files::BatchJob;
 pub(crate) use jpeg::is_jpeg;
 pub(crate) use view::FITS;

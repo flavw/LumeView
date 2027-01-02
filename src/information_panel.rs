@@ -318,15 +318,49 @@ pub fn show(ui: &mut egui::Ui, rows: &[(String, String)], busy: bool) -> Option<
                     }
                 }
             };
+            let trash_button = |ui: &mut egui::Ui, action: &mut Option<Action>| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let clicked = ui
+                        .scope(|ui| {
+                            ui.spacing_mut().interact_size.y = 28.0;
+                            icons::tool_button(
+                                ui,
+                                "Remove AI metadata (copy; Shift+click: original)",
+                                !busy,
+                            )
+                        })
+                        .inner;
+                    if clicked {
+                        let in_place = ui.input(|i| i.modifiers.shift);
+                        *action = Some(Action::RemoveAiMetadata { in_place });
+                    }
+                });
+            };
             if active_tab == Tab::Exif || exif_rows.len() <= 10 {
-                ui.strong(egui::RichText::new(title).size(14.5));
+                ui.horizontal(|ui| {
+                    ui.strong(egui::RichText::new(title).size(14.5));
+                    trash_button(ui, &mut action);
+                });
                 ui.add_space(4.0);
                 show_entries(ui, &mut action);
             } else {
-                egui::CollapsingHeader::new(egui::RichText::new(title).strong())
-                    .id_salt("exif_metadata_card")
-                    .default_open(false)
-                    .show(ui, |ui| show_entries(ui, &mut action));
+                let id = ui.make_persistent_id("exif_metadata_card");
+                let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
+                    ui.ctx(),
+                    id,
+                    false,
+                );
+                ui.horizontal(|ui| {
+                    state.show_toggle_button(ui, egui::collapsing_header::paint_default_icon);
+                    if ui
+                        .add(egui::Label::new(egui::RichText::new(title).strong()).sense(egui::Sense::click()))
+                        .clicked()
+                    {
+                        state.toggle(ui);
+                    }
+                    trash_button(ui, &mut action);
+                });
+                state.show_body_unindented(ui, |ui| show_entries(ui, &mut action));
             }
         });
     }

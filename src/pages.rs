@@ -1,12 +1,11 @@
-//! Multipage documents (TIFF, PDF, DCX): counting pages, extracting them, combining images into
-//! one document and appending a page. Everything goes through ImageMagick.
+//! Multipage documents (TIFF, PDF, DCX): counting pages, extracting them and combining images
+//! into one document. Everything goes through ImageMagick.
 
 use crate::{
     backend::{self, checked, command, Format},
     error::{Error, Result},
     publish::{self, Collision},
 };
-use image::RgbaImage;
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -69,24 +68,6 @@ pub fn combine(files: &[PathBuf], dest: &Path, format: Format, quality: u8) -> R
     c.args(files).arg("-auto-orient").arg("-adjoin").args(document_args(format, quality)).arg(target);
     checked(&mut c)?;
     publish::publish(staged, dest, Collision::Replace)
-}
-
-/// Adds `image` as the last page of the TIFF or PDF document at `document`.
-pub fn append(document: &Path, image: &RgbaImage) -> Result<()> {
-    let format = Format::from_path(document)
-        .filter(|f| matches!(f, Format::Tiff | Format::Pdf))
-        .ok_or(Error::Message("Choose a TIFF or PDF document."))?;
-    let page = tempfile::Builder::new().suffix(".png").tempfile()?;
-    image
-        .save_with_format(page.path(), image::ImageFormat::Png)
-        .map_err(|e| Error::Detailed { message: "Write temporary PNG", detail: e.to_string() })?;
-    let staged =
-        publish::stage_in(document.parent().unwrap_or(Path::new(".")), &format!(".{}", format.ext()))?;
-    let target = format!("{}:{}", format.coder(), staged.path().to_string_lossy());
-    let mut c = command("magick");
-    c.arg(document).arg(page.path()).arg("-adjoin").args(document_args(format, 90)).arg(target);
-    checked(&mut c)?;
-    publish::publish(staged, document, Collision::Replace)
 }
 
 /// Where a page of a rebuilt document comes from.
@@ -207,32 +188,32 @@ mod tests {
         let files: Vec<PathBuf> = (0..3)
             .map(|n| {
                 let path = dir.path().join(format!("{n}.png"));
-                RgbaImage::from_pixel(8, 6, image::Rgba([n * 100, 0, 0, 255])).save(&path).unwrap();
+                image::RgbaImage::from_pixel(8, 6, image::Rgba([n * 100, 0, 0, 255]))
+                    .save(&path)
+                    .unwrap();
                 path
             })
             .collect();
         let tiff = dir.path().join("all.tif");
         combine(&files, &tiff, Format::Tiff, 90).unwrap();
         assert_eq!(count(&tiff).unwrap(), 3);
-        append(&tiff, &RgbaImage::from_pixel(8, 6, image::Rgba([0, 200, 0, 255]))).unwrap();
-        assert_eq!(count(&tiff).unwrap(), 4);
-        let page = backend::load_magick_page(&tiff, None, 3).unwrap();
-        assert_eq!(page.pixels.get_pixel(0, 0).0, [0, 200, 0, 255]);
+        let page = backend::load_magick_page(&tiff, None, 2).unwrap();
+        assert_eq!(page.pixels.get_pixel(0, 0).0, [200, 0, 0, 255]);
         let out = dir.path().join("out");
         std::fs::create_dir(&out).unwrap();
-        assert_eq!(extract(&tiff, &out, "all").unwrap(), 4);
-        assert!(out.join("all_page004.png").is_file());
+        assert_eq!(extract(&tiff, &out, "all").unwrap(), 3);
+        assert!(out.join("all_page003.png").is_file());
         // Last page first and turned, the second page dropped, a file inserted, in place.
         let pages = [
-            NewPage { source: PageSource::Page(3), turns: 1 },
-            NewPage { source: PageSource::File(files[2].clone()), turns: 0 },
+            NewPage { source: PageSource::Page(2), turns: 1 },
+            NewPage { source: PageSource::File(files[1].clone()), turns: 0 },
             NewPage { source: PageSource::Page(0), turns: 0 },
         ];
         rebuild(&tiff, &pages, &tiff, 90).unwrap();
         assert_eq!(count(&tiff).unwrap(), 3);
         let first = backend::load_magick_page(&tiff, None, 0).unwrap().pixels;
-        assert_eq!((first.dimensions(), first.get_pixel(0, 0).0), ((6, 8), [0, 200, 0, 255]));
+        assert_eq!((first.dimensions(), first.get_pixel(0, 0).0), ((6, 8), [200, 0, 0, 255]));
         let second = backend::load_magick_page(&tiff, None, 1).unwrap().pixels;
-        assert_eq!(second.get_pixel(0, 0).0, [200, 0, 0, 255]);
+        assert_eq!(second.get_pixel(0, 0).0, [100, 0, 0, 255]);
     }
 }

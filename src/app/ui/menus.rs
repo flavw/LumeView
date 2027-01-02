@@ -83,10 +83,10 @@ impl App {
     }
     pub(crate) fn view_rotation_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(t("Rotate view"), |ui| {
-            if item(ui, "Rotate view 90° clockwise", &shortcuts::label(Action::RotateViewRight)) {
+            if item(ui, "Rotate view 90° right", &shortcuts::label(Action::RotateViewRight)) {
                 self.rotate_view(Some(true));
             }
-            if item(ui, "Rotate view 90° counterclockwise", &shortcuts::label(Action::RotateViewLeft)) {
+            if item(ui, "Rotate view 90° left", &shortcuts::label(Action::RotateViewLeft)) {
                 self.rotate_view(Some(false));
             }
             ui.add_enabled_ui(!self.view.rotation.is_default(), |ui| {
@@ -117,35 +117,26 @@ impl App {
         if item(ui, "Open", &shortcuts::label(Action::Open)) {
             self.choose_open();
         }
-        for (label, saved) in [("Recent files", false), ("Recently saved files", true)] {
-            let list = if saved { &self.settings.recent_saved } else { &self.settings.recent };
-            ui.add_enabled_ui(!list.is_empty(), |ui| {
-                ui.menu_button(t(label), |ui| {
-                    let list =
-                        if saved { self.settings.recent_saved.clone() } else { self.settings.recent.clone() };
-                    for path in list {
-                        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                        if ui.button(name).on_hover_text(path.display().to_string()).clicked() {
-                            ui.close_menu();
-                            self.open(path);
-                        }
-                    }
-                    ui.separator();
-                    if item(ui, "Clear the list", "") {
-                        if saved {
-                            self.settings.recent_saved.clear();
-                        } else {
-                            self.settings.recent.clear();
-                        }
-                    }
-                });
-            });
-        }
-        if item(ui, "Screen capture", &shortcuts::label(Action::Capture)) {
-            self.feedback.dialog = Some(Dialog::Capture(Default::default()));
-        }
         if item(ui, "New image", &shortcuts::label(Action::NewImage)) {
             self.open_new_image_dialog();
+        }
+        ui.add_enabled_ui(!self.settings.recent.is_empty(), |ui| {
+            ui.menu_button(t("Recent files"), |ui| {
+                for path in self.settings.recent.clone() {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                    if ui.button(name).on_hover_text(path.display().to_string()).clicked() {
+                        ui.close_menu();
+                        self.open(path);
+                    }
+                }
+                ui.separator();
+                if item(ui, "Clear the list", "") {
+                    self.settings.recent.clear();
+                }
+            });
+        });
+        if item(ui, "Screen capture", &shortcuts::label(Action::Capture)) {
+            self.feedback.dialog = Some(Dialog::Capture(Default::default()));
         }
         ui.separator();
         if item(ui, "Save", &shortcuts::label(Action::Save)) {
@@ -197,9 +188,6 @@ impl App {
                         modified,
                     )));
                 }
-                if item(ui, "Lossless JPEG operations", &shortcuts::label(Action::LosslessOperations)) {
-                    self.feedback.dialog = Some(Dialog::Lossless(Default::default()));
-                }
             });
         });
         ui.menu_button(t("Multipage documents"), |ui| {
@@ -222,11 +210,6 @@ impl App {
                 self.feedback.dialog =
                     Some(Dialog::Multipage(crate::app::dialogs::Multipage::new(self.document.path.clone())));
             }
-            ui.add_enabled_ui(self.document.image.is_some(), |ui| {
-                if item(ui, "Append the image to a TIFF or PDF", "") {
-                    self.append_to_document();
-                }
-            });
         });
         ui.separator();
         ui.menu_button(t("Export"), |ui| {
@@ -252,6 +235,12 @@ impl App {
                     self.export_dialog(format);
                 }
             }
+            ui.separator();
+            ui.add_enabled_ui(self.animation.current.is_some(), |ui| {
+                if item(ui, "Extract all frames", "") {
+                    self.extract_frames();
+                }
+            });
         });
         if let Some(pause) = self.background.batch_pause.clone() {
             let paused = pause.load(std::sync::atomic::Ordering::Relaxed);
@@ -297,7 +286,7 @@ impl App {
     }
     /// The Edit menu: undo, clipboard, selection commands and preferences.
     fn edit_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        use crate::selection::{Grid, Shape, Side};
+        use crate::selection::{Grid, Shape};
         if item(ui, "Undo", &shortcuts::label(Action::Undo)) {
             self.undo(ctx);
         }
@@ -317,26 +306,10 @@ impl App {
         if item(ui, "Paste as new image", &shortcuts::label(Action::Paste)) {
             self.clipboard_paste(ctx);
         }
-        ui.menu_button(t("Paste special"), |ui| {
-            ui.add_enabled_ui(selected, |ui| {
-                if item(ui, "Paste into selection", "") {
-                    self.paste_into_selection(ctx);
-                }
-            });
-            ui.add_enabled_ui(self.document.image.is_some(), |ui| {
-                ui.menu_button(t("Paste beside the image"), |ui| {
-                    for (label, side) in [
-                        ("On the left", Side::Left),
-                        ("On the right", Side::Right),
-                        ("Above", Side::Top),
-                        ("Below", Side::Bottom),
-                    ] {
-                        if item(ui, label, "") {
-                            self.paste_beside(ctx, side);
-                        }
-                    }
-                });
-            });
+        ui.add_enabled_ui(selected, |ui| {
+            if item(ui, "Paste into selection", "") {
+                self.paste_into_selection(ctx);
+            }
         });
         ui.separator();
         if item(ui, "Select entire image", &shortcuts::label(Action::SelectAll)) {
@@ -347,12 +320,12 @@ impl App {
             if item(ui, "Create custom selection", &shortcuts::label(Action::CustomSelection)) {
                 self.custom_selection_dialog();
             }
-            if item(ui, "Cancel selection", &shortcuts::label(Action::Cancel)) {
+            if item(ui, "Deselect", &shortcuts::label(Action::Cancel)) {
                 self.edits.selection = None;
                 self.edits.lossless = false;
             }
             ui.add_enabled_ui(selected, |ui| {
-                if item(ui, "Cut area outside selection", "") {
+                if item(ui, "Cut outside selection", "") {
                     self.cut(ctx, true);
                 }
             });
@@ -360,13 +333,13 @@ impl App {
             ui.add_enabled_ui(
                 self.edits.last_selection.is_some() && self.edits.selection.is_none(),
                 |ui| {
-                    if item(ui, "Restore last selection", "") {
+                    if item(ui, "Reselect", "") {
                         self.restore_selection();
                     }
                 },
             );
             ui.add_enabled_ui(selected, |ui| {
-                if item(ui, "Maximize and center selection", "") {
+                if item(ui, "Maximize selection", "") {
                     self.maximize_selection();
                 }
             });
@@ -395,7 +368,7 @@ impl App {
                 }
             });
             ui.separator();
-            ui.checkbox(&mut self.edits.inverted, t("Use inverted selection (effects act outside)"));
+            ui.checkbox(&mut self.edits.inverted, t("Invert selection"));
         });
         ui.separator();
         ui.add_enabled_ui(self.document.image.is_some() && !self.background.busy, |ui| {
@@ -410,61 +383,18 @@ impl App {
             }
         });
         ui.separator();
-        ui.add_enabled_ui(selected, |ui| {
-            ui.menu_button(t("Remove the selected strip"), |ui| {
-                if item(ui, "Rows (horizontal strip)", "") {
-                    self.remove_strip(ctx, false);
-                }
-                if item(ui, "Columns (vertical strip)", "") {
-                    self.remove_strip(ctx, true);
-                }
-            });
-            ui.menu_button(t("Insert a strip at the selection"), |ui| {
-                if item(ui, "Rows (horizontal strip)", "") {
-                    self.insert_strip(ctx, false);
-                }
-                if item(ui, "Columns (vertical strip)", "") {
-                    self.insert_strip(ctx, true);
-                }
-            });
-        });
-        ui.add_enabled_ui(self.document.image.is_some() && !self.background.busy, |ui| {
-            if item(ui, "Auto crop borders", &shortcuts::label(Action::AutoCrop)) {
-                self.auto_crop(ctx, false);
-            }
-            if item(ui, "Auto crop borders: show the selection only", "") {
-                self.auto_crop(ctx, true);
-            }
-            if item(ui, "Crop to the visible area", "") {
-                self.crop_visible(ctx);
-            }
-            if item(ui, "Clear display", &shortcuts::label(Action::ClearDisplay)) {
-                self.clear_display();
-            }
-        });
-        ui.separator();
         if item(ui, "Preferences", &shortcuts::label(Action::Preferences)) {
             self.feedback.dialog = Some(Dialog::Settings);
         }
     }
-    /// The Imagem menu: panorama, information, crop, transforms, effects and resize.
+    /// The Imagem menu: information, crop, transforms, resize, frames, effects, collage and panorama.
     fn image_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if item(ui, "Create panorama", "") {
-            self.panorama_dialog();
-        }
-        ui.separator();
         if item(ui, "Image information", &shortcuts::label(Action::Information)) {
             self.show_information();
         }
         ui.separator();
         ui.menu_button(t("Crop"), |ui| {
             self.crop_choices(ui, false);
-        });
-        let jpeg_crop = self.document.jpeg.is_some() && !self.edits.dirty;
-        ui.add_enabled_ui(jpeg_crop, |ui| {
-            ui.menu_button(t("Lossless JPEG selection"), |ui| {
-                self.crop_choices(ui, true);
-            });
         });
         let crop_active = self.edits.selection.is_some();
         ui.add_enabled_ui(crop_active && !self.background.busy && !self.chrome.fullscreen, |ui| {
@@ -475,31 +405,17 @@ impl App {
                 self.invert_crop_ratio();
             }
         });
-        ui.add_enabled_ui(
-            self.document.image.is_some() && !self.background.busy && self.document.loading.is_none(),
-            |ui| {
-                if item(ui, "Export image tiles", "") {
-                    self.feedback.dialog =
-                        Some(Dialog::ExportTiles(crate::app::dialogs::ExportTiles::default()));
-                }
-            },
-        );
+        ui.add_enabled_ui(self.document.image.is_some() && !self.background.busy, |ui| {
+            if item(ui, "Auto crop borders", &shortcuts::label(Action::AutoCrop)) {
+                self.auto_crop(ctx, false);
+            }
+            if item(ui, "Crop to the visible area", "") {
+                self.crop_visible(ctx);
+            }
+        });
         ui.separator();
         ui.menu_button(t("Transform"), |ui| {
-            ui.add_enabled_ui(self.document.jpeg.is_some() && !self.edits.dirty, |ui| {
-                ui.menu_button(t("Lossless JPEG rotation"), |ui| {
-                    for (label, degrees) in [
-                        ("Rotate 90° clockwise", 90),
-                        ("Rotate 90° counterclockwise", 270),
-                        ("Rotate 180°", 180),
-                    ] {
-                        if item(ui, label, "") {
-                            self.rotate_lossless(degrees);
-                        }
-                    }
-                });
-            });
-            if item(ui, "Rotate 90° clockwise", "") {
+            if item(ui, "Rotate 90° right", "") {
                 self.edit(ctx, image::imageops::rotate90);
                 self.edits.saved_image = self.document.image.clone();
             }
@@ -507,7 +423,7 @@ impl App {
                 self.edit(ctx, image::imageops::rotate180);
                 self.edits.saved_image = self.document.image.clone();
             }
-            if item(ui, "Rotate 90° counterclockwise", "") {
+            if item(ui, "Rotate 90° left", "") {
                 self.edit(ctx, image::imageops::rotate270);
                 self.edits.saved_image = self.document.image.clone();
             }
@@ -523,11 +439,17 @@ impl App {
             if item(ui, "Fine rotation", &shortcuts::label(Action::FineRotation)) {
                 self.geometry_dialog(geometry::ROTATION);
             }
-            if item(ui, "Straighten by drawing a line", "") {
+            if item(ui, "Straighten", "") {
                 self.start_straighten();
             }
             if item(ui, "Skew", "") {
                 self.geometry_dialog(geometry::SKEW);
+            }
+        });
+        let jpeg = self.document.path.as_deref().is_some_and(crate::app::actions::is_jpeg);
+        ui.add_enabled_ui(jpeg && !self.background.busy, |ui| {
+            if item(ui, "Lossless JPEG operations", &shortcuts::label(Action::LosslessOperations)) {
+                self.feedback.dialog = Some(Dialog::Lossless(Default::default()));
             }
         });
         if item(ui, "Resize", &shortcuts::label(Action::Resize)) {
@@ -559,24 +481,16 @@ impl App {
             }
         });
         ui.menu_button(t("Effects"), |ui| self.effects_menu(ui));
-        ui.add_enabled_ui(self.document.image.is_some() && !self.background.busy, |ui| {
-            if item(ui, "Recognize text (OCR)", "") {
-                self.feedback.dialog = Some(Dialog::Ocr(Box::new(crate::app::dialogs::Ocr::new())));
-            }
-            if item(ui, "Palette", "") {
-                if let Some(image) = &self.document.image {
-                    match crate::app::dialogs::Palette::new(image) {
-                        Some(palette) => self.feedback.dialog = Some(Dialog::Palette(palette)),
-                        None => {
-                            self.feedback.dialog = Some(Dialog::PaletteTooManyColors { no_selected: false });
-                        }
-                    }
-                }
-            }
-        });
+        ui.separator();
+        if item(ui, "Create collage", "") {
+            self.collage_dialog();
+        }
+        if item(ui, "Create panorama", "") {
+            self.panorama_dialog();
+        }
     }
-    /// The Effects submenu: effects without settings apply at once, the others open the Effects
-    /// dialog on their entry.
+    /// The Effects submenu: effects without settings apply at once, while the browser covers
+    /// every configurable effect in a single dialog.
     fn effects_menu(&mut self, ui: &mut egui::Ui) {
         use effects::{Channel, Effect};
         if item(ui, "Effects browser", "") {
@@ -631,33 +545,8 @@ impl App {
         if item(ui, "Auto-adjust colors", &shortcuts::label(Action::AutoAdjustColors)) {
             self.apply_effect(Effect::AutoLevels);
         }
-        for (label, effect) in [
-            ("Color corrections", Effect::Corrections(effects::Corrections::default())),
-            ("Curves", Effect::Curves(effects::Curves::default())),
-            ("Brightness and contrast", Effect::BrightnessContrast { brightness: 0.0, contrast: 0.0 }),
-            ("Saturation", Effect::Saturation(100.0)),
-            ("Warm or cool tones", Effect::Temperature(0.0)),
-            ("Replace color", Effect::ReplaceColor { from: [0; 3], to: [0; 3], tolerance: 0 }),
-            ("Reduce colors", Effect::ReduceColors { colors: 256, dither: true }),
-            ("Posterize", Effect::Posterize(4)),
-            (
-                "Transparency",
-                Effect::Transparency { by_color: true, color: [0; 3], tolerance: 0, opacity: 100.0 },
-            ),
-            ("Highlight with a color", Effect::ColorOverlay { color: [0; 3], opacity: 0.0 }),
-        ] {
-            if item(ui, label, "") {
-                self.effect_dialog(effect);
-            }
-        }
-        ui.separator();
         if item(ui, "Sharpen", &shortcuts::label(Action::Sharpen)) {
             self.apply_last_effect(Effect::Sharpen(0));
-        }
-        for (label, effect) in [("Blur", Effect::Blur(0.0)), ("Median filter", Effect::Median(0))] {
-            if item(ui, label, "") {
-                self.effect_dialog(effect);
-            }
         }
         if item(ui, "Red-eye reduction", &shortcuts::label(Action::RedEye)) {
             self.apply_last_effect(Effect::RedEye(effects::EyeColor::Red));
@@ -668,25 +557,6 @@ impl App {
             }
             if item(ui, "Edge detection", "") {
                 self.apply_effect(Effect::Edges);
-            }
-            for (label, effect) in [
-                ("Oil paint", Effect::OilPaint(0)),
-                ("Explosion", Effect::Explosion(0)),
-                ("Pixelize", Effect::Pixelize(0)),
-                ("3D button", Effect::Button3d(0)),
-                ("Stained glass", Effect::StainedGlass(0)),
-                (
-                    "Tilt-shift (miniature)",
-                    Effect::TiltShift {
-                        focus: crate::filters::Focus { center: 0.0, size: 0.0, circle: false },
-                        blur: 0.0,
-                        saturation: 0.0,
-                    },
-                ),
-            ] {
-                if item(ui, label, "") {
-                    self.effect_dialog(effect);
-                }
             }
         });
     }
@@ -702,9 +572,6 @@ impl App {
             {
                 self.animation.loops = 0;
             }
-            if item(ui, "Extract all frames", "") {
-                self.extract_frames();
-            }
             ui.separator();
         }
         ui.checkbox(&mut self.settings.show_toolbar, t("Toolbar"));
@@ -716,7 +583,7 @@ impl App {
         if ui.checkbox(&mut self.settings.show_title_bar, t("Title bar")).changed() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(self.settings.show_title_bar));
         }
-        ui.menu_button(t("Fixed grid over the image"), |ui| {
+        ui.menu_button(t("Grid"), |ui| {
             for (label, spacing) in [
                 ("Off", 0),
                 ("Every 25 pixels", 25),
@@ -750,20 +617,16 @@ impl App {
         self.view_rotation_menu(ui);
         ui.checkbox(
             &mut self.settings.lock_zoom,
-            format!("{} ({})", t("Lock the zoom between images"), shortcuts::label(Action::LockZoom)),
+            format!("{} ({})", t("Lock zoom"), shortcuts::label(Action::LockZoom)),
         );
         ui.checkbox(
             &mut self.settings.keep_scroll,
-            format!(
-                "{} ({})",
-                t("Keep the scroll position between images"),
-                shortcuts::label(Action::KeepScroll)
-            ),
+            format!("{} ({})", t("Keep the scroll position"), shortcuts::label(Action::KeepScroll)),
         );
-        if item(ui, "Fit the window to the image", "") {
+        if item(ui, "Fit window to image", "") {
             self.fit_window_to_image(ctx);
         }
-        ui.checkbox(&mut self.settings.fit_window_to_images, t("Resize the window to each image"));
+        ui.checkbox(&mut self.settings.fit_window_to_images, t("Auto-fit window"));
         ui.separator();
         ui.checkbox(
             &mut self.chrome.histogram,
@@ -802,7 +665,7 @@ impl App {
         });
         ui.menu_button(t("Watched folder"), |ui| {
             let watching = self.background.watch.is_some();
-            if ui.selectable_label(watching, t("Watch the folder for new images")).clicked() {
+            if ui.selectable_label(watching, t("Watch current folder")).clicked() {
                 ui.close_menu();
                 self.toggle_watch();
             }
@@ -811,7 +674,7 @@ impl App {
             }
             ui.separator();
             ui.checkbox(&mut self.settings.watch_subfolders, t("Include subfolders"));
-            ui.checkbox(&mut self.settings.watch_list_only, t("Only add new images to the list"));
+            ui.checkbox(&mut self.settings.watch_list_only, t("Add to list only"));
         });
         if item(ui, "Reload image and folder", &shortcuts::label(Action::Reload)) {
             if let Some(p) = self.source_path() {
@@ -835,7 +698,7 @@ impl App {
         {
             self.slideshow.paused = !self.slideshow.paused;
         }
-        if item(ui, "Slideshow options and exports", "") {
+        if item(ui, "Slideshow options", "") {
             self.feedback.dialog = Some(Dialog::Slideshow(Default::default()));
         }
     }
